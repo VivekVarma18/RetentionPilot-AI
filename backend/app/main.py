@@ -1,0 +1,77 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
+import logging
+from app.config import DATA_DIR, GROUND_TRUTH
+from app.database import get_db
+from app.routers import overview, churn, risk, model
+
+# Setup structured logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+)
+logger = logging.getLogger("backend.main")
+
+app = FastAPI(
+    title="Customer Churn & CLV Intelligence API",
+    description="Explainable AI & Machine Learning Retention Platform for SaaS",
+    version="1.0.0"
+)
+
+# Enable CORS for React Frontend (Vite default is 5173, also permit local ports)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "*"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Serve SHAP images and existing static artifacts safely
+if DATA_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(DATA_DIR)), name="static")
+    logger.info(f"Mounted static artifacts directory from {DATA_DIR}")
+
+# Include Routers
+app.include_router(overview.router)
+app.include_router(churn.router)
+app.include_router(risk.router)
+app.include_router(model.router)
+
+@app.on_event("startup")
+def startup_event():
+    logger.info("Initializing Read-Only Data Repository & Model Pipeline...")
+    db = get_db()
+    df = db.get_cohort()
+    logger.info(f"Cohort loaded: {len(df)} customers. Ground truth check: {len(df) == GROUND_TRUTH['total_customers']}")
+
+@app.get("/health", tags=["System"])
+@app.get("/api/health", tags=["System"])
+def health_check():
+    """Health check endpoint to verify backend operational readiness."""
+    db = get_db()
+    df = db.get_cohort()
+    return {
+        "status": "healthy",
+        "project": "Customer Churn and Lifetime Value Prediction using Gradient Boosting with Explainable AI",
+        "cohort_size": len(df),
+        "ground_truth_aligned": bool(len(df) == GROUND_TRUTH["total_customers"]),
+        "model_loaded": bool(db.get_model() is not None)
+    }
+
+@app.get("/", tags=["System"])
+def root():
+    return {
+        "name": "Customer Churn & Retention Analytics API",
+        "version": "1.0.0",
+        "docs_url": "/docs",
+        "health_url": "/api/health"
+    }

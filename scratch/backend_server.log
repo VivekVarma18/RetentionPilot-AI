@@ -1,0 +1,24 @@
+======================================================================
+Starting SaaS Churn & Retention Analytics FastAPI Server
+Access interactive docs at: http://127.0.0.1:8000/docs
+Health check endpoint:     http://127.0.0.1:8000/api/health
+Executive overview API:    http://127.0.0.1:8000/api/overview/summary
+======================================================================
+INFO:     Will watch for changes in these directories: ['C:\\Users\\Vivek\\Documents\\Final_Year_Project\\backend\\app']
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     Started reloader process [17760] using StatReload
+2026-11-09 22:07:28,192 [INFO] backend.main: Mounted static artifacts directory from C:\Users\Vivek\Documents\Final_Year_Project\customer_churn_clv
+INFO:     Started server process [18648]
+INFO:     Waiting for application startup.
+2026-11-09 22:07:28,196 [INFO] backend.main: Initializing Read-Only Data Repository & Model Pipeline...
+2026-11-09 22:07:28,196 [INFO] backend.database: Loading read-only dataset from C:\Users\Vivek\Documents\Final_Year_Project\customer_churn_clv\customer_prioritization.csv
+2026-11-09 22:07:28,215 [INFO] backend.database: Loaded ML feature matrix: (1918, 26)
+2026-11-09 22:07:28,216 [INFO] backend.database: Loaded customer cohort successfully: 1918 accounts
+2026-11-09 22:07:28,216 [INFO] backend.database: Loading trained Gradient Boosting model from C:\Users\Vivek\Documents\Final_Year_Project\customer_churn_clv\gradient_boosting_initial.pkl
+2026-11-09 22:07:29,455 [INFO] backend.database: Gradient Boosting model loaded successfully into memory.
+2026-11-09 22:07:29,455 [INFO] backend.main: Cohort loaded: 1918 customers. Ground truth check: True
+INFO:     Application startup complete.
+INFO:     127.0.0.1:65311 - "GET /api/overview/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60886 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51775 - "GET /api/overview/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54523 - "GET /api/overview/filters HTTP/1.1" 200 OK

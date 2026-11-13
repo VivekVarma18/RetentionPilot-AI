@@ -1,0 +1,23 @@
+from fastapi import APIRouter, Query
+from typing import Optional
+from app.services.churn_service import ChurnService
+from app.schemas.churn import ChurnAnalysisResponse
+
+router = APIRouter(prefix="/api/churn", tags=["Churn Analysis"])
+
+@router.get("/summary", response_model=ChurnAnalysisResponse)
+def get_churn_summary(
+    industry: Optional[str] = Query(None, description="Filter by Industry"),
+    plan_tier: Optional[str] = Query(None, description="Filter by Plan Tier"),
+    employee_band: Optional[str] = Query(None, description="Filter by Employee Band"),
+    risk_category: Optional[str] = Query(None, description="Filter by Risk Category")
+):
+    """
+    Get Page 2: Churn Analysis summary, KPIs, segment breakdowns, and investigation list.
+    """
+    return ChurnService.get_churn_analysis(
+        industry=industry,
+        plan_tier=plan_tier,
+        employee_band=employee_band,
+        risk_category=risk_category
+    )
