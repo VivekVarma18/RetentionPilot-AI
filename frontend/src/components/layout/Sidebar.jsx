@@ -1,93 +1,117 @@
-import React from 'react';
-import { 
-  LayoutDashboard, 
-  TrendingDown, 
-  ShieldAlert, 
-  BrainCircuit, 
-  ChevronRight,
-  Database,
-  Layers
+/**
+ * Sidebar navigation for RetentionPilot AI.
+ * Two sections: WORKSPACE (10 items) + ADMINISTRATION (1 item).
+ * Existing pages remain fully functional; new modules show placeholder pages.
+ */
+import React, { useState } from 'react';
+import {
+  LayoutDashboard, Users, Upload, Zap, TrendingDown,
+  ShieldAlert, Target, DollarSign, BrainCircuit, FileBarChart2,
+  Settings, ChevronRight, Database, Layers, Menu, X
 } from 'lucide-react';
 
-export const NAV_ITEMS = [
+export const NAV_SECTIONS = [
   {
-    id: 'overview',
-    label: 'Executive Overview',
-    subtitle: 'High-level business & priority overview',
-    icon: LayoutDashboard,
-    badge: 'Page 1'
+    label: 'Workspace',
+    items: [
+      { id: 'overview',   label: 'Executive Overview',      icon: LayoutDashboard, badge: 'Live' },
+      { id: 'customers',  label: 'Customer Management',     icon: Users,           badge: 'Soon' },
+      { id: 'import',     label: 'Data Import',             icon: Upload,          badge: 'Soon' },
+      { id: 'predict',    label: 'Churn Prediction',        icon: Zap,             badge: 'Soon' },
+      { id: 'churn',      label: 'Churn Analysis',          icon: TrendingDown,    badge: 'Live' },
+      { id: 'retention',  label: 'Customer Risk & Retention', icon: ShieldAlert,   badge: 'Live' },
+      { id: 'actions',    label: 'Retention Action Center', icon: Target,          badge: 'Soon' },
+      { id: 'value',      label: 'Customer Value',          icon: DollarSign,      badge: 'Soon' },
+      { id: 'model',      label: 'Model Performance & XAI', icon: BrainCircuit,    badge: 'Live' },
+      { id: 'reports',    label: 'Reports',                 icon: FileBarChart2,   badge: 'Soon' },
+    ],
   },
   {
-    id: 'churn',
-    label: 'Churn Analysis',
-    subtitle: 'Observed churn & cohort drivers',
-    icon: TrendingDown,
-    badge: 'Page 2'
+    label: 'Administration',
+    items: [
+      { id: 'settings',   label: 'Settings & Users',        icon: Settings,        badge: 'Soon' },
+    ],
   },
-  {
-    id: 'retention',
-    label: 'Customer Risk & Retention',
-    subtitle: 'Prioritization & account directory',
-    icon: ShieldAlert,
-    badge: 'Page 3'
-  },
-  {
-    id: 'model',
-    label: 'Model Performance & XAI',
-    subtitle: 'GBM metrics & SHAP interpretability',
-    icon: BrainCircuit,
-    badge: 'Page 4'
-  }
 ];
 
-export default function Sidebar({ activeTab, onSelectTab }) {
-  return (
-    <aside className="w-64 bg-white border-r border-slate-200 shrink-0 flex flex-col justify-between h-full min-h-[calc(100vh-73px)]">
-      <div className="p-4">
-        {/* Navigation Section */}
-        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 mb-2">
-          Dashboard Navigation
-        </p>
-        <nav className="space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => onSelectTab(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left text-xs font-medium transition-all ${
-                  isActive
-                    ? 'bg-blue-50 text-blue-800 font-semibold border-l-4 border-blue-600 shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Icon 
-                    size={18} 
-                    className={isActive ? 'text-blue-600' : 'text-slate-400'} 
-                  />
-                  <div>
-                    <span className="block">{item.label}</span>
-                  </div>
-                </div>
-                <ChevronRight 
-                  size={14} 
-                  className={`transition-transform ${isActive ? 'text-blue-600 translate-x-0.5' : 'text-slate-300'}`} 
-                />
-              </button>
-            );
-          })}
-        </nav>
+const LIVE_BADGES  = new Set(['Live']);
+const badgeColors  = {
+  Live: 'bg-emerald-100 text-emerald-700',
+  Soon: 'bg-slate-100 text-slate-500',
+};
 
-        {/* Model Spec Box */}
-        <div className="mt-8 p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600">
+export default function Sidebar({ activeTab, onSelectTab }) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const NavContent = () => (
+    <div className="flex flex-col h-full">
+      {/* Brand (mobile only shows in drawer) */}
+      <div className="lg:hidden px-4 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center">
+            <TrendingDown size={16} className="text-white" />
+          </div>
+          <span className="font-bold text-slate-900 text-sm">RetentionPilot AI</span>
+        </div>
+        <button onClick={() => setMobileOpen(false)} className="text-slate-400 hover:text-slate-600">
+          <X size={20} />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-4 space-y-6">
+        {NAV_SECTIONS.map(section => (
+          <div key={section.label}>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 mb-2">
+              {section.label}
+            </p>
+            <nav className="space-y-0.5">
+              {section.items.map(item => {
+                const Icon    = item.icon;
+                const isActive = activeTab === item.id;
+                const isLive  = LIVE_BADGES.has(item.badge);
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => { onSelectTab(item.id); setMobileOpen(false); }}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium transition-all ${
+                      isActive
+                        ? 'bg-blue-50 text-blue-800 font-semibold border-l-4 border-blue-600 shadow-xs'
+                        : isLive
+                          ? 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                          : 'text-slate-400 hover:bg-slate-50/60 hover:text-slate-600 cursor-not-allowed'
+                    }`}
+                    disabled={!isLive && !isActive}
+                    title={!isLive ? 'Coming in a future phase' : item.label}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Icon size={16} className={isActive ? 'text-blue-600' : isLive ? 'text-slate-400' : 'text-slate-300'} />
+                      <span>{item.label}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${badgeColors[item.badge] || badgeColors.Soon}`}>
+                        {item.badge}
+                      </span>
+                      {isLive && (
+                        <ChevronRight size={12} className={`transition-transform ${isActive ? 'text-blue-600 translate-x-0.5' : 'text-slate-300'}`} />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        ))}
+      </div>
+
+      {/* Model Spec Box */}
+      <div className="px-4 pb-2">
+        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600">
           <div className="flex items-center gap-1.5 font-bold text-slate-800 mb-1">
-            <Layers size={13} className="text-blue-600" />
-            <span>Active Model Specification</span>
+            <Layers size={12} className="text-blue-600" />
+            <span>Active Model</span>
           </div>
           <p className="text-slate-500 text-[10px] leading-relaxed">
-            Gradient Boosting Classifier (<span className="font-mono">depth=2, lr=0.05</span>) trained on 63 behavioral and firmographic features.
+            Gradient Boosting Classifier (<span className="font-mono">depth=2, lr=0.05</span>) · 63 features
           </p>
           <div className="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[10px] text-slate-500">
             <span>Recall: <strong className="text-slate-800">62.34%</strong></span>
@@ -96,14 +120,47 @@ export default function Sidebar({ activeTab, onSelectTab }) {
         </div>
       </div>
 
-      {/* Footer Info */}
+      {/* Footer */}
       <div className="p-4 border-t border-slate-200 text-[11px] text-slate-400 bg-slate-50/50">
         <div className="flex items-center gap-1.5">
           <Database size={12} className="text-slate-400" />
           <span>DuckDB & Scikit-Learn Engine</span>
         </div>
-        <p className="mt-0.5 text-[10px]">Read-Only Enterprise Mode</p>
+        <p className="mt-0.5 text-[10px]">Read-Only Analytics Mode</p>
       </div>
-    </aside>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Mobile hamburger button */}
+      <button
+        className="lg:hidden fixed top-4 left-4 z-50 w-9 h-9 flex items-center justify-center rounded-lg bg-[#0F172A] text-white shadow-lg"
+        onClick={() => setMobileOpen(true)}
+        aria-label="Open navigation"
+      >
+        <Menu size={18} />
+      </button>
+
+      {/* Mobile overlay */}
+      {mobileOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      {/* Mobile drawer */}
+      <aside className={`lg:hidden fixed top-0 left-0 z-50 h-full w-72 bg-white shadow-2xl transition-transform duration-300 ${
+        mobileOpen ? 'translate-x-0' : '-translate-x-full'
+      }`}>
+        <NavContent />
+      </aside>
+
+      {/* Desktop sidebar */}
+      <aside className="hidden lg:flex flex-col w-64 bg-white border-r border-slate-200 shrink-0 h-full min-h-[calc(100vh-65px)]">
+        <NavContent />
+      </aside>
+    </>
   );
 }

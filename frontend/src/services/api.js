@@ -1,23 +1,47 @@
 const API_BASE_URL = 'http://127.0.0.1:8000';
 
-/**
- * Utility to make HTTP GET requests with query parameters.
- */
-async function fetchJson(endpoint, params = {}) {
+/** Retrieve stored JWT token */
+function getToken() {
+  return localStorage.getItem('rp_token');
+}
+
+/** Build fetch headers, injecting Authorization if token is present */
+function buildHeaders(extra = {}) {
+  const headers = { 'Accept': 'application/json', ...extra };
+  const token = getToken();
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  return headers;
+}
+
+async function fetchJson(endpoint, params = {}, method = 'GET', body = null) {
   const url = new URL(`${API_BASE_URL}${endpoint}`);
-  Object.keys(params).forEach(key => {
-    if (params[key] !== undefined && params[key] !== null && params[key] !== 'All' && params[key] !== '') {
-      url.searchParams.append(key, params[key]);
-    }
-  });
+  if (method === 'GET') {
+    Object.keys(params).forEach(key => {
+      if (params[key] !== undefined && params[key] !== null && params[key] !== 'All' && params[key] !== '') {
+        url.searchParams.append(key, params[key]);
+      }
+    });
+  }
 
   try {
-    const res = await fetch(url.toString(), {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/json',
-      },
-    });
+    const opts = { method, headers: buildHeaders() };
+    if (body) {
+      opts.body = body;
+      // Don't set Content-Type for FormData (browser sets it with boundary)
+      if (!(body instanceof FormData)) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+    }
+
+    const res = await fetch(url.toString(), opts);
+
+    if (res.status === 401) {
+      localStorage.removeItem('rp_token');
+      localStorage.removeItem('rp_user');
+      window.location.href = '/';
+      throw new Error('Session expired. Please log in again.');
+    }
 
     if (!res.ok) {
       const errText = await res.text();
@@ -32,23 +56,33 @@ async function fetchJson(endpoint, params = {}) {
 }
 
 export const api = {
-  // Health
+  // ── Auth ──────────────────────────────────────────────────────────────────
+  login: (username, password) => {
+    const form = new FormData();
+    form.append('username', username);
+    form.append('password', password);
+    return fetchJson('/api/auth/login', {}, 'POST', form);
+  },
+  getMe: () => fetchJson('/api/auth/me'),
+  logout: () => fetchJson('/api/auth/logout', {}, 'POST'),
+
+  // ── Health ────────────────────────────────────────────────────────────────
   checkHealth: () => fetchJson('/api/health'),
 
-  // Executive Overview (Page 1)
+  // ── Executive Overview (Page 1) ───────────────────────────────────────────
   getFilterOptions: () => fetchJson('/api/overview/filters'),
   getExecutiveSummary: (filters = {}) => fetchJson('/api/overview/summary', filters),
   getKPIs: (filters = {}) => fetchJson('/api/overview/kpis', filters),
   getPriorityCustomers: (filters = {}, limit = 50) => fetchJson('/api/overview/priority-customers', { ...filters, limit }),
 
-  // Churn Analysis (Page 2)
+  // ── Churn Analysis (Page 2) ───────────────────────────────────────────────
   getChurnSummary: (filters = {}) => fetchJson('/api/churn/summary', filters),
 
-  // Customer Risk & Retention (Page 3)
+  // ── Customer Risk & Retention (Page 3) ───────────────────────────────────
   getRiskSummary: (filters = {}) => fetchJson('/api/risk/summary', filters),
   getRetentionProtocols: () => fetchJson('/api/risk/protocols'),
 
-  // Model Performance & Explainable AI (Page 4)
+  // ── Model Performance & Explainable AI (Page 4) ──────────────────────────
   getModelPerformance: () => fetchJson('/api/model/performance'),
   getModelKPIs: () => fetchJson('/api/model/kpis'),
   getModelConfusionMatrix: () => fetchJson('/api/model/confusion-matrix'),

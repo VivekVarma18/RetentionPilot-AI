@@ -1,31 +1,65 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import LoginPage from './pages/LoginPage';
 import Header from './components/layout/Header';
 import Sidebar from './components/layout/Sidebar';
+import Breadcrumb from './components/layout/Breadcrumb';
+
+// Existing live pages
 import ExecutiveOverview from './pages/ExecutiveOverview';
 import ChurnAnalysis from './pages/ChurnAnalysis';
 import CustomerRisk from './pages/CustomerRisk';
 import ModelPerformance from './pages/ModelPerformance';
+
+// New placeholder pages
+import CustomerManagement from './pages/CustomerManagement';
+import DataImport from './pages/DataImport';
+import ChurnPrediction from './pages/ChurnPrediction';
+import RetentionActionCenter from './pages/RetentionActionCenter';
+import CustomerValue from './pages/CustomerValue';
+import Reports from './pages/Reports';
+import SettingsUsers from './pages/SettingsUsers';
+
 import api from './services/api';
 
+// Map tab ID → breadcrumb trail
+const BREADCRUMBS = {
+  overview:   ['RetentionPilot AI', 'Workspace', 'Executive Overview'],
+  customers:  ['RetentionPilot AI', 'Workspace', 'Customer Management'],
+  import:     ['RetentionPilot AI', 'Workspace', 'Data Import'],
+  predict:    ['RetentionPilot AI', 'Workspace', 'Churn Prediction'],
+  churn:      ['RetentionPilot AI', 'Workspace', 'Churn Analysis'],
+  retention:  ['RetentionPilot AI', 'Workspace', 'Customer Risk & Retention'],
+  actions:    ['RetentionPilot AI', 'Workspace', 'Retention Action Center'],
+  value:      ['RetentionPilot AI', 'Workspace', 'Customer Value'],
+  model:      ['RetentionPilot AI', 'Workspace', 'Model Performance & XAI'],
+  reports:    ['RetentionPilot AI', 'Workspace', 'Reports'],
+  settings:   ['RetentionPilot AI', 'Administration', 'Settings & Users'],
+};
 
-export default function App() {
+const LIVE_TABS = new Set(['overview', 'churn', 'retention', 'model']);
+
+function Dashboard() {
+  const { logout } = useAuth();
+
   const getInitialTab = () => {
     if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const tab = params.get('tab');
-      if (['overview', 'churn', 'retention', 'model'].includes(tab)) {
-        return tab;
-      }
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      if (tab && BREADCRUMBS[tab]) return tab;
     }
     return 'overview';
   };
 
-  const [activeTab, setActiveTab] = useState(getInitialTab);
+  const [activeTab, setActiveTab]       = useState(getInitialTab);
   const [backendHealth, setBackendHealth] = useState(null);
   const [filterOptions, setFilterOptions] = useState(null);
-  const [summaryData, setSummaryData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [summaryData, setSummaryData]   = useState(null);
+  const [loading, setLoading]           = useState(true);
+  const [error, setError]               = useState(null);
+
+  const [filters, setFilters] = useState({
+    industry: 'All', plan_tier: 'All', risk_category: 'All', value_tier: 'All',
+  });
 
   const handleSelectTab = (tab) => {
     setActiveTab(tab);
@@ -36,34 +70,18 @@ export default function App() {
     }
   };
 
-  // Global Slicers State for Executive Overview
-  const [filters, setFilters] = useState({
-    industry: 'All',
-    plan_tier: 'All',
-    risk_category: 'All',
-    value_tier: 'All'
-  });
-
-  // Load initial health & filter options
   const initApp = useCallback(async () => {
     try {
-      const [health, options] = await Promise.all([
-        api.checkHealth(),
-        api.getFilterOptions()
-      ]);
+      const [health, options] = await Promise.all([api.checkHealth(), api.getFilterOptions()]);
       setBackendHealth(health);
       setFilterOptions(options);
     } catch (err) {
-      console.error('Initialization error:', err);
       setError('Could not connect to FastAPI backend on http://127.0.0.1:8000. Ensure run.py is active.');
     }
   }, []);
 
-  useEffect(() => {
-    initApp();
-  }, [initApp]);
+  useEffect(() => { initApp(); }, [initApp]);
 
-  // Fetch summary data whenever filters change
   const fetchSummary = useCallback(async () => {
     setLoading(true);
     try {
@@ -71,77 +89,69 @@ export default function App() {
       setSummaryData(data);
       setError(null);
     } catch (err) {
-      console.error('Fetch summary error:', err);
       setError(`Failed to retrieve summary data: ${err.message}`);
     } finally {
       setLoading(false);
     }
   }, [filters]);
 
-  useEffect(() => {
-    fetchSummary();
-  }, [fetchSummary]);
+  useEffect(() => { fetchSummary(); }, [fetchSummary]);
 
-  const handleFilterChange = (key, value) => {
-    setFilters(prev => ({ ...prev, [key]: value }));
-  };
-
-  const handleResetFilters = () => {
-    setFilters({
-      industry: 'All',
-      plan_tier: 'All',
-      risk_category: 'All',
-      value_tier: 'All'
-    });
-  };
+  const handleFilterChange = (key, value) => setFilters(prev => ({ ...prev, [key]: value }));
+  const handleResetFilters = () => setFilters({ industry: 'All', plan_tier: 'All', risk_category: 'All', value_tier: 'All' });
 
   const cohortCount = summaryData?.kpis?.total_customers ?? 1918;
 
+  const renderPage = () => {
+    switch (activeTab) {
+      case 'overview':
+        return (
+          <ExecutiveOverview
+            filters={filters} filterOptions={filterOptions}
+            onFilterChange={handleFilterChange} onResetFilters={handleResetFilters}
+            summaryData={summaryData} loading={loading} error={error} onRetry={fetchSummary}
+          />
+        );
+      case 'churn':     return <ChurnAnalysis filterOptions={filterOptions} />;
+      case 'retention': return <CustomerRisk filterOptions={filterOptions} />;
+      case 'model':     return <ModelPerformance />;
+      case 'customers': return <CustomerManagement />;
+      case 'import':    return <DataImport />;
+      case 'predict':   return <ChurnPrediction />;
+      case 'actions':   return <RetentionActionCenter />;
+      case 'value':     return <CustomerValue />;
+      case 'reports':   return <Reports />;
+      case 'settings':  return <SettingsUsers />;
+      default:          return null;
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans">
-      {/* 1. Enterprise Application Header */}
-      <Header 
-        backendConnected={Boolean(backendHealth?.status === 'healthy')} 
-        cohortCount={cohortCount}
-      />
-
-      {/* Main Body Layout */}
+      <Header backendConnected={Boolean(backendHealth?.status === 'healthy')} cohortCount={cohortCount} />
       <div className="flex-1 flex overflow-hidden">
-        {/* 2. Navigation Sidebar */}
         <Sidebar activeTab={activeTab} onSelectTab={handleSelectTab} />
-
-        {/* 3. Main Dashboard Content */}
-        <main className="flex-1 p-6 md:p-8 overflow-y-auto max-w-7xl mx-auto w-full">
-          {activeTab === 'overview' && (
-            <ExecutiveOverview
-              filters={filters}
-              filterOptions={filterOptions}
-              onFilterChange={handleFilterChange}
-              onResetFilters={handleResetFilters}
-              summaryData={summaryData}
-              loading={loading}
-              error={error}
-              onRetry={fetchSummary}
-            />
-          )}
-
-          {activeTab === 'churn' && (
-            <ChurnAnalysis 
-              filterOptions={filterOptions} 
-            />
-          )}
-
-          {activeTab === 'retention' && (
-            <CustomerRisk 
-              filterOptions={filterOptions} 
-            />
-          )}
-
-          {activeTab === 'model' && (
-            <ModelPerformance />
-          )}
+        <main className="flex-1 p-5 md:p-7 overflow-y-auto">
+          <div className="max-w-7xl mx-auto">
+            <Breadcrumb items={BREADCRUMBS[activeTab] || []} />
+            {renderPage()}
+          </div>
         </main>
       </div>
     </div>
+  );
+}
+
+function AppShell() {
+  const { isAuthenticated } = useAuth();
+  if (!isAuthenticated) return <LoginPage />;
+  return <Dashboard />;
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppShell />
+    </AuthProvider>
   );
 }

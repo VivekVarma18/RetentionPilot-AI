@@ -6,6 +6,7 @@ import logging
 from app.config import DATA_DIR, GROUND_TRUTH
 from app.database import get_db
 from app.routers import overview, churn, risk, model
+from app.routers import auth as auth_router
 
 # Setup structured logging
 logging.basicConfig(
@@ -15,9 +16,9 @@ logging.basicConfig(
 logger = logging.getLogger("backend.main")
 
 app = FastAPI(
-    title="Customer Churn & CLV Intelligence API",
+    title="RetentionPilot AI — Customer Churn & CLV Intelligence API",
     description="Explainable AI & Machine Learning Retention Platform for SaaS",
-    version="1.0.0"
+    version="2.0.0"
 )
 
 # Enable CORS for React Frontend (Vite default is 5173, also permit local ports)
@@ -41,6 +42,7 @@ if DATA_DIR.exists():
     logger.info(f"Mounted static artifacts directory from {DATA_DIR}")
 
 # Include Routers
+app.include_router(auth_router.router)
 app.include_router(overview.router)
 app.include_router(churn.router)
 app.include_router(risk.router)
