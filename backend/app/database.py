@@ -24,6 +24,7 @@ class DataRepository:
     def __init__(self):
         self._df: Optional[pd.DataFrame] = None
         self._ml_df: Optional[pd.DataFrame] = None
+        self._enriched_df: Optional[pd.DataFrame] = None
         self._model = None
         self._duckdb_path = str(DUCKDB_PATH)
         self._load_datasets()
@@ -82,6 +83,55 @@ class DataRepository:
     def get_cohort(self) -> pd.DataFrame:
         """Returns a copy of the cleaned in-memory dataframe."""
         return self._df.copy()
+
+    def get_enriched_customers(self) -> pd.DataFrame:
+        """
+        Returns the canonical 1,918-account prioritization cohort joined read-only
+        with DuckDB's customer_churn_features table for full user, engagement,
+        subscription, and 90-day billing fields.
+        """
+        if self._enriched_df is not None:
+            return self._enriched_df.copy()
+
+        base = self._df.copy()
+        feature_cols = [
+            "organization_id", "signed_up_on", "subscription_id", "plan_id",
+            "plan_name", "seats", "total_users", "active_users", "deactivated_users",
+            "usage_events_30d", "usage_events_60d", "usage_events_90d",
+            "last_activity", "days_since_last_activity", "total_invoices_90d",
+            "paid_invoice_count_90d", "failed_invoice_count_90d",
+            "refunded_invoice_count_90d", "open_invoice_count_90d",
+            "paid_revenue_90d", "refunded_amount_90d", "payment_failure_rate_90d",
+        ]
+
+        if DUCKDB_PATH.exists():
+            try:
+                con = self.get_duckdb_connection()
+                try:
+                    cols_sql = ", ".join(feature_cols)
+                    features_df = con.execute(
+                        f"SELECT {cols_sql} FROM customer_churn_features"
+                    ).df()
+                finally:
+                    con.close()
+                features_df["organization_id"] = features_df["organization_id"].astype(int)
+                enriched = pd.merge(base, features_df, on="organization_id", how="left")
+                logger.info(f"Enriched customer directory via DuckDB: {enriched.shape[0]} rows")
+            except Exception as exc:
+                logger.warning(f"Could not enrich from DuckDB ({exc}); using CSV baseline.")
+                enriched = base
+        else:
+            enriched = base
+
+        # Normalize acquisition_channel nulls cleanly without inventing data
+        if "acquisition_channel" in enriched.columns:
+            enriched["acquisition_channel"] = (
+                enriched["acquisition_channel"]
+                .where(enriched["acquisition_channel"].notna(), None)
+            )
+
+        self._enriched_df = enriched
+        return self._enriched_df.copy()
 
     def get_ml_features(self) -> Optional[pd.DataFrame]:
         return self._ml_df.copy() if self._ml_df is not None else None

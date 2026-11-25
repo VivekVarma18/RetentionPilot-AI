@@ -15,7 +15,7 @@ export const NAV_SECTIONS = [
     label: 'Workspace',
     items: [
       { id: 'overview',   label: 'Executive Overview',      icon: LayoutDashboard, badge: 'Live' },
-      { id: 'customers',  label: 'Customer Management',     icon: Users,           badge: 'Soon' },
+      { id: 'customers',  label: 'Customer Management',     icon: Users,           badge: 'Live' },
       { id: 'import',     label: 'Data Import',             icon: Upload,          badge: 'Soon' },
       { id: 'predict',    label: 'Churn Prediction',        icon: Zap,             badge: 'Soon' },
       { id: 'churn',      label: 'Churn Analysis',          icon: TrendingDown,    badge: 'Live' },

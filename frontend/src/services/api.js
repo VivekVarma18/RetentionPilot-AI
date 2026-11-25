@@ -36,7 +36,7 @@ async function fetchJson(endpoint, params = {}, method = 'GET', body = null) {
 
     const res = await fetch(url.toString(), opts);
 
-    if (res.status === 401) {
+    if (res.status === 401 && endpoint !== '/api/auth/login') {
       localStorage.removeItem('rp_token');
       localStorage.removeItem('rp_user');
       window.location.href = '/';
@@ -81,6 +81,10 @@ export const api = {
   // ── Customer Risk & Retention (Page 3) ───────────────────────────────────
   getRiskSummary: (filters = {}) => fetchJson('/api/risk/summary', filters),
   getRetentionProtocols: () => fetchJson('/api/risk/protocols'),
+
+  // ── Customer Management (Phase 2) ─────────────────────────────────────────
+  getCustomers: (params = {}) => fetchJson('/api/customers', params),
+  getCustomerDetail: (organizationId) => fetchJson(`/api/customers/${organizationId}`),
 
   // ── Model Performance & Explainable AI (Page 4) ──────────────────────────
   getModelPerformance: () => fetchJson('/api/model/performance'),

@@ -37,7 +37,7 @@ const BREADCRUMBS = {
   settings:   ['RetentionPilot AI', 'Administration', 'Settings & Users'],
 };
 
-const LIVE_TABS = new Set(['overview', 'churn', 'retention', 'model']);
+const LIVE_TABS = new Set(['overview', 'customers', 'churn', 'retention', 'model']);
 
 function Dashboard() {
   const { logout } = useAuth();
@@ -115,7 +115,7 @@ function Dashboard() {
       case 'churn':     return <ChurnAnalysis filterOptions={filterOptions} />;
       case 'retention': return <CustomerRisk filterOptions={filterOptions} />;
       case 'model':     return <ModelPerformance />;
-      case 'customers': return <CustomerManagement />;
+      case 'customers': return <CustomerManagement filterOptions={filterOptions} />;
       case 'import':    return <DataImport />;
       case 'predict':   return <ChurnPrediction />;
       case 'actions':   return <RetentionActionCenter />;
