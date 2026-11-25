@@ -17,7 +17,7 @@ export const NAV_SECTIONS = [
       { id: 'overview',   label: 'Executive Overview',      icon: LayoutDashboard, badge: 'Live' },
       { id: 'customers',  label: 'Customer Management',     icon: Users,           badge: 'Live' },
       { id: 'import',     label: 'Data Import',             icon: Upload,          badge: 'Live' },
-      { id: 'predict',    label: 'Churn Prediction',        icon: Zap,             badge: 'Soon' },
+      { id: 'predict',    label: 'Churn Prediction',        icon: Zap,             badge: 'Live' },
       { id: 'churn',      label: 'Churn Analysis',          icon: TrendingDown,    badge: 'Live' },
       { id: 'retention',  label: 'Customer Risk & Retention', icon: ShieldAlert,   badge: 'Live' },
       { id: 'actions',    label: 'Retention Action Center', icon: Target,          badge: 'Soon' },

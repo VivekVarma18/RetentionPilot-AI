@@ -1,3 +1,4 @@
+import hashlib
 import pandas as pd
 import duckdb
 import joblib
@@ -138,6 +139,12 @@ class DataRepository:
 
     def get_model(self):
         return self._model
+
+    def get_model_sha256(self) -> Optional[str]:
+        """Computes SHA-256 digest of the active gradient_boosting_initial.pkl artifact."""
+        if not MODEL_PATH.exists():
+            return None
+        return hashlib.sha256(MODEL_PATH.read_bytes()).hexdigest()
 
     def get_duckdb_connection(self):
         """Opens a read-only DuckDB connection."""

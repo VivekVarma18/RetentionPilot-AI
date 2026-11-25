@@ -9,6 +9,7 @@ from app.routers import overview, churn, risk, model
 from app.routers import auth as auth_router
 from app.routers import customers as customers_router
 from app.routers import imports as imports_router
+from app.routers import predictions as predictions_router
 
 # Setup structured logging
 logging.basicConfig(
@@ -47,6 +48,7 @@ if DATA_DIR.exists():
 app.include_router(auth_router.router)
 app.include_router(customers_router.router)
 app.include_router(imports_router.router)
+app.include_router(predictions_router.router)
 app.include_router(overview.router)
 app.include_router(churn.router)
 app.include_router(risk.router)

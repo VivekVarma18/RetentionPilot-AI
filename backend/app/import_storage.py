@@ -98,6 +98,51 @@ class ImportStorage:
                     )
                     """
                 )
+                con.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS prediction_runs (
+                        run_id VARCHAR PRIMARY KEY,
+                        batch_id VARCHAR NOT NULL,
+                        model_artifact VARCHAR NOT NULL,
+                        model_sha256 VARCHAR NOT NULL,
+                        executed_at TIMESTAMP NOT NULL,
+                        executed_by VARCHAR NOT NULL,
+                        total_eligible INTEGER NOT NULL,
+                        success_count INTEGER NOT NULL,
+                        failed_count INTEGER NOT NULL,
+                        high_risk_count INTEGER NOT NULL,
+                        medium_risk_count INTEGER NOT NULL,
+                        low_risk_count INTEGER NOT NULL,
+                        avg_churn_probability DOUBLE NOT NULL,
+                        status VARCHAR NOT NULL,
+                        notes VARCHAR
+                    )
+                    """
+                )
+                con.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS prediction_results (
+                        prediction_id VARCHAR PRIMARY KEY,
+                        run_id VARCHAR NOT NULL,
+                        batch_id VARCHAR NOT NULL,
+                        organization_id BIGINT NOT NULL,
+                        predicted_churn_probability DOUBLE NOT NULL,
+                        risk_category VARCHAR NOT NULL,
+                        predicted_at TIMESTAMP NOT NULL,
+                        industry VARCHAR,
+                        plan_tier VARCHAR,
+                        country VARCHAR,
+                        employee_band VARCHAR,
+                        customer_tenure_days INTEGER,
+                        subscription_age_days INTEGER,
+                        historical_paid_revenue DOUBLE,
+                        UNIQUE (run_id, organization_id)
+                    )
+                    """
+                )
+                con.execute("CREATE INDEX IF NOT EXISTS idx_pred_runs_batch ON prediction_runs (batch_id)")
+                con.execute("CREATE INDEX IF NOT EXISTS idx_pred_res_run ON prediction_results (run_id)")
+                con.execute("CREATE INDEX IF NOT EXISTS idx_pred_res_org ON prediction_results (organization_id)")
             finally:
                 con.close()
 

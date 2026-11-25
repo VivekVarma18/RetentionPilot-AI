@@ -105,6 +105,44 @@ export const api = {
   getImportHistory: () => fetchJson('/api/imports'),
   getImportBatchDetail: (batchId) => fetchJson(`/api/imports/${batchId}`),
 
+  // ── Churn Prediction Center (Phase 4) ─────────────────────────────────────
+  getPredictionBatches: () => fetchJson('/api/predictions/batches'),
+  validatePredictionBatch: (batchId) => fetchJson(`/api/predictions/validate/${batchId}`, {}, 'POST'),
+  runPrediction: (batchId, allowRerun = false, notes = null) =>
+    fetchJson('/api/predictions/run', {}, 'POST', {
+      batch_id: batchId,
+      allow_rerun: allowRerun,
+      notes,
+    }),
+  getPredictionHistory: () => fetchJson('/api/predictions'),
+  getPredictionRunDetail: (runId) => fetchJson(`/api/predictions/${runId}`),
+  getPredictionRunResults: (runId, params = {}) => fetchJson(`/api/predictions/${runId}/results`, params),
+  exportPredictionRunCsv: async (runId) => {
+    const res = await fetch(`${API_BASE_URL}/api/predictions/${runId}/export`, {
+      method: 'GET',
+      headers: buildHeaders(),
+    });
+    if (res.status === 401) {
+      localStorage.removeItem('rp_token');
+      localStorage.removeItem('rp_user');
+      window.location.href = '/';
+      throw new Error('Session expired. Please log in again.');
+    }
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text || `Export failed (${res.status})`);
+    }
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `predictions_${runId}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
   // ── Model Performance & Explainable AI (Page 4) ──────────────────────────
   getModelPerformance: () => fetchJson('/api/model/performance'),
   getModelKPIs: () => fetchJson('/api/model/kpis'),
