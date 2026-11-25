@@ -97,7 +97,7 @@ function SortHeader({ label, field, sortBy, sortOrder, onSort, align = 'left' })
   );
 }
 
-export default function CustomerManagement({ filterOptions: globalFilterOptions }) {
+export default function CustomerManagement({ filterOptions: globalFilterOptions, onCreateTask }) {
   // Filter + search + sort + pagination state
   const [filters, setFilters] = useState({
     industry: 'All',
@@ -641,6 +641,7 @@ export default function CustomerManagement({ filterOptions: globalFilterOptions 
         error={profileError}
         onClose={() => setSelectedOrgId(null)}
         onRetry={() => selectedOrgId && loadCustomerProfile(selectedOrgId)}
+        onCreateTask={onCreateTask}
       />
     </div>
   );

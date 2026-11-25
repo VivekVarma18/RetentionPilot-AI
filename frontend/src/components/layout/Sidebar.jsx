@@ -20,7 +20,7 @@ export const NAV_SECTIONS = [
       { id: 'predict',    label: 'Churn Prediction',        icon: Zap,             badge: 'Live' },
       { id: 'churn',      label: 'Churn Analysis',          icon: TrendingDown,    badge: 'Live' },
       { id: 'retention',  label: 'Customer Risk & Retention', icon: ShieldAlert,   badge: 'Live' },
-      { id: 'actions',    label: 'Retention Action Center', icon: Target,          badge: 'Soon' },
+      { id: 'actions',    label: 'Retention Action Center', icon: Target,          badge: 'Live' },
       { id: 'value',      label: 'Customer Value',          icon: DollarSign,      badge: 'Soon' },
       { id: 'model',      label: 'Model Performance & XAI', icon: BrainCircuit,    badge: 'Live' },
       { id: 'reports',    label: 'Reports',                 icon: FileBarChart2,   badge: 'Soon' },

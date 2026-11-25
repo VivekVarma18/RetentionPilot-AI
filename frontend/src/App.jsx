@@ -37,7 +37,7 @@ const BREADCRUMBS = {
   settings:   ['RetentionPilot AI', 'Administration', 'Settings & Users'],
 };
 
-const LIVE_TABS = new Set(['overview', 'customers', 'import', 'predict', 'churn', 'retention', 'model']);
+const LIVE_TABS = new Set(['overview', 'customers', 'import', 'predict', 'churn', 'retention', 'actions', 'model']);
 
 function Dashboard() {
   const { logout } = useAuth();
@@ -60,6 +60,7 @@ function Dashboard() {
   const [filters, setFilters] = useState({
     industry: 'All', plan_tier: 'All', risk_category: 'All', value_tier: 'All',
   });
+  const [pendingTaskDraft, setPendingTaskDraft] = useState(null);
 
   const handleSelectTab = (tab) => {
     setActiveTab(tab);
@@ -68,6 +69,11 @@ function Dashboard() {
       url.searchParams.set('tab', tab);
       window.history.pushState({}, '', url);
     }
+  };
+
+  const handleStartRetentionTask = (draft) => {
+    setPendingTaskDraft(draft);
+    handleSelectTab('actions');
   };
 
   const initApp = useCallback(async () => {
@@ -115,10 +121,16 @@ function Dashboard() {
       case 'churn':     return <ChurnAnalysis filterOptions={filterOptions} />;
       case 'retention': return <CustomerRisk filterOptions={filterOptions} />;
       case 'model':     return <ModelPerformance />;
-      case 'customers': return <CustomerManagement filterOptions={filterOptions} />;
+      case 'customers': return <CustomerManagement filterOptions={filterOptions} onCreateTask={handleStartRetentionTask} />;
       case 'import':    return <DataImport />;
-      case 'predict':   return <ChurnPrediction />;
-      case 'actions':   return <RetentionActionCenter />;
+      case 'predict':   return <ChurnPrediction onCreateTask={handleStartRetentionTask} />;
+      case 'actions':
+        return (
+          <RetentionActionCenter
+            initialTaskDraft={pendingTaskDraft}
+            onConsumeDraft={() => setPendingTaskDraft(null)}
+          />
+        );
       case 'value':     return <CustomerValue />;
       case 'reports':   return <Reports />;
       case 'settings':  return <SettingsUsers />;

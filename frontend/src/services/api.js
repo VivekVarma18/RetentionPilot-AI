@@ -143,6 +143,22 @@ export const api = {
     window.URL.revokeObjectURL(url);
   },
 
+  // ── Retention Action Center (Phase 5) ─────────────────────────────────────
+  getActionAssignees: () => fetchJson('/api/actions/assignees'),
+  lookupActionCustomers: (params = {}) => fetchJson('/api/actions/customers/lookup', params),
+  getActionMetrics: () => fetchJson('/api/actions/metrics'),
+  getActionTasks: (params = {}) => fetchJson('/api/actions/tasks', params),
+  createActionTask: (payload) => fetchJson('/api/actions/tasks', {}, 'POST', payload),
+  getActionTaskDetail: (taskId) => fetchJson(`/api/actions/tasks/${taskId}`),
+  updateActionTask: (taskId, payload) => fetchJson(`/api/actions/tasks/${taskId}`, {}, 'PATCH', payload),
+  updateActionTaskStatus: (taskId, status, outcome = null) =>
+    fetchJson(`/api/actions/tasks/${taskId}/status`, {}, 'PATCH', { status, outcome }),
+  reassignActionTask: (taskId, assignedTo) =>
+    fetchJson(`/api/actions/tasks/${taskId}/assign`, {}, 'PATCH', { assigned_to: assignedTo }),
+  addTaskInteraction: (taskId, payload) =>
+    fetchJson(`/api/actions/tasks/${taskId}/interactions`, {}, 'POST', payload),
+  listTaskInteractions: (taskId) => fetchJson(`/api/actions/tasks/${taskId}/interactions`),
+
   // ── Model Performance & Explainable AI (Page 4) ──────────────────────────
   getModelPerformance: () => fetchJson('/api/model/performance'),
   getModelKPIs: () => fetchJson('/api/model/kpis'),

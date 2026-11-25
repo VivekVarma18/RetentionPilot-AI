@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   Loader2,
   Sparkles,
+  Target,
 } from 'lucide-react';
 
 function RiskBadge({ risk }) {
@@ -79,6 +80,7 @@ export default function CustomerProfileDrawer({
   error,
   onClose,
   onRetry,
+  onCreateTask,
 }) {
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -430,14 +432,38 @@ export default function CustomerProfileDrawer({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 bg-white border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 shrink-0">
+        <div className="px-6 py-3 bg-white border-t border-slate-200 flex items-center justify-between gap-3 text-xs text-slate-500 shrink-0">
           <span>Read-only snapshot record · Canonical 1,918-account cohort</span>
-          <button
-            onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition-colors"
-          >
-            Close Profile
-          </button>
+          <div className="flex items-center gap-2">
+            {profile && onCreateTask && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onCreateTask({
+                    source_type: 'baseline',
+                    organization_id: profile.organization_id,
+                    industry: profile.industry,
+                    plan_tier: profile.plan_tier,
+                    historical_paid_revenue_formatted: profile.historical_paid_revenue_formatted,
+                    churn_probability_pct: profile.churn_probability_pct,
+                    risk_category: profile.risk_category,
+                    priority: profile.risk_category === 'High' ? 'High' : 'Medium',
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1E3A8A] hover:bg-blue-800 text-white font-semibold transition-colors"
+              >
+                <Target size={13} />
+                <span>Create Retention Task</span>
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="px-4 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition-colors"
+            >
+              Close Profile
+            </button>
+          </div>
         </div>
       </div>
     </div>

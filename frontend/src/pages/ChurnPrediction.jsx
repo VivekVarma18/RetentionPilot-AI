@@ -24,6 +24,7 @@ import {
   Database,
   Users,
   Activity,
+  Target,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -81,7 +82,7 @@ function ReadinessBadge({ ready }) {
   );
 }
 
-export default function ChurnPrediction() {
+export default function ChurnPrediction({ onCreateTask }) {
   // Phase 3 import batches + compatibility check
   const [batchesData, setBatchesData] = useState(null);
   const [batchesLoading, setBatchesLoading] = useState(true);
@@ -833,18 +834,45 @@ export default function ChurnPrediction() {
                           </td>
                           <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{r.predicted_at}</td>
                           <td className="px-3 py-3 text-center whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedCustomer(r);
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white text-[11px] font-semibold"
-                              aria-label={`Inspect prediction for Org #${r.organization_id}`}
-                            >
-                              <Eye size={12} />
-                              <span>View</span>
-                            </button>
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedCustomer(r);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white text-[11px] font-semibold"
+                                aria-label={`Inspect prediction for Org #${r.organization_id}`}
+                              >
+                                <Eye size={12} />
+                                <span>View</span>
+                              </button>
+                              {onCreateTask && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onCreateTask({
+                                      source_type: 'imported',
+                                      organization_id: r.organization_id,
+                                      batch_id: r.batch_id,
+                                      prediction_run_id: r.run_id,
+                                      industry: r.industry,
+                                      plan_tier: r.plan_tier,
+                                      historical_paid_revenue_formatted: r.historical_paid_revenue_formatted,
+                                      churn_probability_pct: r.churn_probability_pct,
+                                      risk_category: r.risk_category,
+                                      priority: r.risk_category === 'High Risk' ? 'High' : 'Medium',
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#1E3A8A] text-slate-700 hover:text-white text-[11px] font-semibold"
+                                  aria-label={`Create retention task for Org #${r.organization_id}`}
+                                >
+                                  <Target size={12} />
+                                  <span>Task</span>
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -972,6 +1000,7 @@ export default function ChurnPrediction() {
       <PredictionCustomerDrawer
         record={selectedCustomer}
         onClose={() => setSelectedCustomer(null)}
+        onCreateTask={onCreateTask}
       />
     </div>
   );

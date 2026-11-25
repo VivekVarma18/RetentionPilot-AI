@@ -9,6 +9,7 @@ import {
   Info,
   AlertCircle,
   Hash,
+  Target,
 } from 'lucide-react';
 
 function RiskBadge({ risk }) {
@@ -28,7 +29,7 @@ function RiskBadge({ risk }) {
   );
 }
 
-export default function PredictionCustomerDrawer({ record, onClose }) {
+export default function PredictionCustomerDrawer({ record, onClose, onCreateTask }) {
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') onClose();
@@ -216,14 +217,40 @@ export default function PredictionCustomerDrawer({ record, onClose }) {
           </section>
         </div>
 
-        <div className="px-6 py-3 bg-white border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 shrink-0">
+        <div className="px-6 py-3 bg-white border-t border-slate-200 flex items-center justify-between gap-3 text-xs text-slate-500 shrink-0">
           <span>Stored batch prediction · Read-only view</span>
-          <button
-            onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
-          >
-            Close
-          </button>
+          <div className="flex items-center gap-2">
+            {onCreateTask && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onCreateTask({
+                    source_type: 'imported',
+                    organization_id: record.organization_id,
+                    batch_id: record.batch_id,
+                    prediction_run_id: record.run_id,
+                    industry: record.industry,
+                    plan_tier: record.plan_tier,
+                    historical_paid_revenue_formatted: record.historical_paid_revenue_formatted,
+                    churn_probability_pct: record.churn_probability_pct,
+                    risk_category: record.risk_category,
+                    priority: record.risk_category === 'High Risk' ? 'High' : 'Medium',
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1E3A8A] hover:bg-blue-800 text-white font-semibold"
+              >
+                <Target size={13} />
+                <span>Create Retention Task</span>
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="px-4 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

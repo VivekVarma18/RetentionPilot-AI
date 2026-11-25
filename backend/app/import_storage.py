@@ -143,6 +143,47 @@ class ImportStorage:
                 con.execute("CREATE INDEX IF NOT EXISTS idx_pred_runs_batch ON prediction_runs (batch_id)")
                 con.execute("CREATE INDEX IF NOT EXISTS idx_pred_res_run ON prediction_results (run_id)")
                 con.execute("CREATE INDEX IF NOT EXISTS idx_pred_res_org ON prediction_results (organization_id)")
+                con.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS retention_tasks (
+                        task_id VARCHAR PRIMARY KEY,
+                        source_type VARCHAR NOT NULL,
+                        organization_id BIGINT NOT NULL,
+                        batch_id VARCHAR,
+                        prediction_run_id VARCHAR,
+                        title VARCHAR NOT NULL,
+                        description VARCHAR,
+                        task_type VARCHAR NOT NULL,
+                        priority VARCHAR NOT NULL,
+                        status VARCHAR NOT NULL,
+                        assigned_to VARCHAR NOT NULL,
+                        created_by VARCHAR NOT NULL,
+                        due_date DATE NOT NULL,
+                        outcome VARCHAR,
+                        created_at TIMESTAMP NOT NULL,
+                        updated_at TIMESTAMP NOT NULL,
+                        completed_at TIMESTAMP
+                    )
+                    """
+                )
+                con.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS customer_interactions (
+                        interaction_id VARCHAR PRIMARY KEY,
+                        task_id VARCHAR NOT NULL,
+                        interaction_type VARCHAR NOT NULL,
+                        interaction_date TIMESTAMP NOT NULL,
+                        notes VARCHAR NOT NULL,
+                        created_by VARCHAR NOT NULL,
+                        created_at TIMESTAMP NOT NULL
+                    )
+                    """
+                )
+                con.execute("CREATE INDEX IF NOT EXISTS idx_tasks_source_org ON retention_tasks (source_type, organization_id)")
+                con.execute("CREATE INDEX IF NOT EXISTS idx_tasks_status ON retention_tasks (status)")
+                con.execute("CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON retention_tasks (assigned_to)")
+                con.execute("CREATE INDEX IF NOT EXISTS idx_tasks_due_date ON retention_tasks (due_date)")
+                con.execute("CREATE INDEX IF NOT EXISTS idx_interactions_task ON customer_interactions (task_id, interaction_date)")
             finally:
                 con.close()
 
