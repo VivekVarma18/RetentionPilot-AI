@@ -33,11 +33,11 @@ const BREADCRUMBS = {
   actions:    ['RetentionPilot AI', 'Workspace', 'Retention Action Center'],
   value:      ['RetentionPilot AI', 'Workspace', 'Customer Value & CLV'],
   model:      ['RetentionPilot AI', 'Workspace', 'Model Performance & XAI'],
-  reports:    ['RetentionPilot AI', 'Workspace', 'Reports'],
+  reports:    ['RetentionPilot AI', 'Workspace', 'Reports & Analytics'],
   settings:   ['RetentionPilot AI', 'Administration', 'Settings & Users'],
 };
 
-const LIVE_TABS = new Set(['overview', 'customers', 'import', 'predict', 'churn', 'retention', 'actions', 'value', 'model']);
+const LIVE_TABS = new Set(['overview', 'customers', 'import', 'predict', 'churn', 'retention', 'actions', 'value', 'model', 'reports']);
 
 function Dashboard() {
   const { logout } = useAuth();

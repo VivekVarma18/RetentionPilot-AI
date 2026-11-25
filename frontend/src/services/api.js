@@ -195,6 +195,32 @@ export const api = {
     window.URL.revokeObjectURL(downloadUrl);
   },
 
+  // ── Reports & Analytics (Phase 7) ─────────────────────────────────────────
+  getReport: (reportType, params = {}) => fetchJson(`/api/reports/${reportType}`, params),
+  fetchReportExportBlob: async (format, payload) => {
+    const endpoint = format === 'pdf' ? '/api/reports/export/pdf' : '/api/reports/export/csv';
+    const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'POST',
+      headers: buildHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    if (res.status === 401) {
+      localStorage.removeItem('rp_token');
+      localStorage.removeItem('rp_user');
+      window.location.href = '/';
+      throw new Error('Session expired. Please log in again.');
+    }
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text || `Report export failed (${res.status})`);
+    }
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename="([^"]+)"/);
+    const filename = match ? match[1] : `retentionpilot_${payload.report_type}_report.${format}`;
+    const blob = await res.blob();
+    return { blob, filename };
+  },
+
   // ── Model Performance & Explainable AI (Page 4) ──────────────────────────
   getModelPerformance: () => fetchJson('/api/model/performance'),
   getModelKPIs: () => fetchJson('/api/model/kpis'),

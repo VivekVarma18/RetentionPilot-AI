@@ -23,7 +23,7 @@ export const NAV_SECTIONS = [
       { id: 'actions',    label: 'Retention Action Center', icon: Target,          badge: 'Live' },
       { id: 'value',      label: 'Customer Value & CLV',    icon: DollarSign,      badge: 'Live' },
       { id: 'model',      label: 'Model Performance & XAI', icon: BrainCircuit,    badge: 'Live' },
-      { id: 'reports',    label: 'Reports',                 icon: FileBarChart2,   badge: 'Soon' },
+      { id: 'reports',    label: 'Reports & Analytics',     icon: FileBarChart2,   badge: 'Live' },
     ],
   },
   {
