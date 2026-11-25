@@ -13,6 +13,8 @@ from app.routers import predictions as predictions_router
 from app.routers import actions as actions_router
 from app.routers import value as value_router
 from app.routers import reports as reports_router
+from app.routers import users as users_router
+from app.routers import settings as settings_router
 
 # Setup structured logging
 logging.basicConfig(
@@ -55,6 +57,8 @@ app.include_router(predictions_router.router)
 app.include_router(actions_router.router)
 app.include_router(value_router.router)
 app.include_router(reports_router.router)
+app.include_router(users_router.router)
+app.include_router(settings_router.router)
 app.include_router(overview.router)
 app.include_router(churn.router)
 app.include_router(risk.router)

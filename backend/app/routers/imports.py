@@ -10,6 +10,7 @@ from app.schemas.imports import (
     ImportHistoryResponse,
     ImportValidationResponse,
 )
+from app.services.admin_service import AdminService
 from app.services.import_service import ImportService
 from app.users import User
 
@@ -18,7 +19,7 @@ router = APIRouter(prefix="/api/imports", tags=["Data Import"])
 
 @router.post("/validate", response_model=ImportValidationResponse)
 async def validate_csv_import(
-    file: UploadFile = File(..., description="CSV file containing customer organization records (max 10 MB)"),
+    file: UploadFile = File(..., description="CSV file containing customer organization records"),
     current_user: User = Depends(require_role("admin", "retention_manager")),
 ):
     """
@@ -26,12 +27,13 @@ async def validate_csv_import(
     1,918-account cohort, DuckDB baseline tables, or active ML model.
     Returns validation metrics, preview rows, schema compatibility, and a staged validation_id.
     """
-    # Read slightly beyond 10 MB cap to detect oversized uploads safely without OOM
-    content = await file.read(MAX_IMPORT_FILE_BYTES + 1)
-    if len(content) > MAX_IMPORT_FILE_BYTES:
+    max_bytes = min(MAX_IMPORT_FILE_BYTES, AdminService.get_max_import_bytes())
+    max_mb = max_bytes // (1024 * 1024)
+    content = await file.read(max_bytes + 1)
+    if len(content) > max_bytes:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail="File exceeds maximum allowed size of 10 MB.",
+            detail=f"File exceeds maximum allowed size of {max_mb} MB.",
         )
 
     return ImportService.validate_csv(

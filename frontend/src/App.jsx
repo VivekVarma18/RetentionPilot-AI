@@ -18,6 +18,7 @@ import ChurnPrediction from './pages/ChurnPrediction';
 import RetentionActionCenter from './pages/RetentionActionCenter';
 import CustomerValue from './pages/CustomerValue';
 import Reports from './pages/Reports';
+import UserManagement from './pages/UserManagement';
 import SettingsUsers from './pages/SettingsUsers';
 
 import api from './services/api';
@@ -34,10 +35,11 @@ const BREADCRUMBS = {
   value:      ['RetentionPilot AI', 'Workspace', 'Customer Value & CLV'],
   model:      ['RetentionPilot AI', 'Workspace', 'Model Performance & XAI'],
   reports:    ['RetentionPilot AI', 'Workspace', 'Reports & Analytics'],
-  settings:   ['RetentionPilot AI', 'Administration', 'Settings & Users'],
+  users:      ['RetentionPilot AI', 'Administration', 'User Management'],
+  settings:   ['RetentionPilot AI', 'Administration', 'Settings'],
 };
 
-const LIVE_TABS = new Set(['overview', 'customers', 'import', 'predict', 'churn', 'retention', 'actions', 'value', 'model', 'reports']);
+const LIVE_TABS = new Set(['overview', 'customers', 'import', 'predict', 'churn', 'retention', 'actions', 'value', 'model', 'reports', 'users', 'settings']);
 
 function Dashboard() {
   const { logout } = useAuth();
@@ -133,6 +135,7 @@ function Dashboard() {
         );
       case 'value':     return <CustomerValue onCreateTask={handleStartRetentionTask} />;
       case 'reports':   return <Reports />;
+      case 'users':     return <UserManagement />;
       case 'settings':  return <SettingsUsers />;
       default:          return null;
     }

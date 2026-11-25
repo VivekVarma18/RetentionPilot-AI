@@ -184,6 +184,51 @@ class ImportStorage:
                 con.execute("CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON retention_tasks (assigned_to)")
                 con.execute("CREATE INDEX IF NOT EXISTS idx_tasks_due_date ON retention_tasks (due_date)")
                 con.execute("CREATE INDEX IF NOT EXISTS idx_interactions_task ON customer_interactions (task_id, interaction_date)")
+                con.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS app_users (
+                        user_id VARCHAR PRIMARY KEY,
+                        username VARCHAR UNIQUE NOT NULL,
+                        hashed_password VARCHAR NOT NULL,
+                        role VARCHAR NOT NULL,
+                        display_name VARCHAR NOT NULL,
+                        email VARCHAR UNIQUE NOT NULL,
+                        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                        token_version INTEGER NOT NULL DEFAULT 1,
+                        created_at TIMESTAMP NOT NULL,
+                        updated_at TIMESTAMP NOT NULL,
+                        last_login_at TIMESTAMP
+                    )
+                    """
+                )
+                con.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS app_settings (
+                        setting_key VARCHAR PRIMARY KEY,
+                        setting_value VARCHAR NOT NULL,
+                        category VARCHAR NOT NULL,
+                        updated_at TIMESTAMP NOT NULL,
+                        updated_by VARCHAR NOT NULL
+                    )
+                    """
+                )
+                con.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS security_audit_logs (
+                        audit_id VARCHAR PRIMARY KEY,
+                        actor_username VARCHAR NOT NULL,
+                        actor_role VARCHAR NOT NULL,
+                        action VARCHAR NOT NULL,
+                        target_type VARCHAR NOT NULL,
+                        target_id VARCHAR NOT NULL,
+                        metadata_json VARCHAR NOT NULL,
+                        created_at TIMESTAMP NOT NULL
+                    )
+                    """
+                )
+                con.execute("CREATE INDEX IF NOT EXISTS idx_users_role_active ON app_users (role, is_active)")
+                con.execute("CREATE INDEX IF NOT EXISTS idx_audit_created ON security_audit_logs (created_at)")
+                con.execute("CREATE INDEX IF NOT EXISTS idx_audit_action ON security_audit_logs (action)")
             finally:
                 con.close()
 

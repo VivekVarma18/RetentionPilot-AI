@@ -49,11 +49,23 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
+  const refreshSession = useCallback((partialUser = {}, newToken = null) => {
+    if (newToken) {
+      localStorage.setItem(STORAGE_TOKEN, newToken);
+      setToken(newToken);
+    }
+    setUser((prev) => {
+      const next = { ...(prev || {}), ...partialUser };
+      localStorage.setItem(STORAGE_USER, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
   const isAuthenticated = Boolean(token && user);
   const isAdmin         = user?.role === 'admin';
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, error, isAuthenticated, isAdmin, login, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, error, isAuthenticated, isAdmin, login, logout, refreshSession }}>
       {children}
     </AuthContext.Provider>
   );

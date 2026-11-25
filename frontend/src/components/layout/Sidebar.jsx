@@ -7,8 +7,9 @@ import React, { useState } from 'react';
 import {
   LayoutDashboard, Users, Upload, Zap, TrendingDown,
   ShieldAlert, Target, DollarSign, BrainCircuit, FileBarChart2,
-  Settings, ChevronRight, Database, Layers, Menu, X
+  Settings, UserCog, ChevronRight, Database, Layers, Menu, X
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
 export const NAV_SECTIONS = [
   {
@@ -29,7 +30,8 @@ export const NAV_SECTIONS = [
   {
     label: 'Administration',
     items: [
-      { id: 'settings',   label: 'Settings & Users',        icon: Settings,        badge: 'Soon' },
+      { id: 'users',      label: 'User Management',         icon: UserCog,         badge: 'Live', adminOnly: true },
+      { id: 'settings',   label: 'Settings',                icon: Settings,        badge: 'Live' },
     ],
   },
 ];
@@ -42,6 +44,7 @@ const badgeColors  = {
 
 export default function Sidebar({ activeTab, onSelectTab }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { isAdmin } = useAuth();
 
   const NavContent = () => (
     <div className="flex flex-col h-full">
@@ -65,7 +68,9 @@ export default function Sidebar({ activeTab, onSelectTab }) {
               {section.label}
             </p>
             <nav className="space-y-0.5">
-              {section.items.map(item => {
+              {section.items
+                .filter((item) => !item.adminOnly || isAdmin)
+                .map(item => {
                 const Icon    = item.icon;
                 const isActive = activeTab === item.id;
                 const isLive  = LIVE_BADGES.has(item.badge);

@@ -194,17 +194,20 @@ class ImportService:
                 detail="Unsupported file format. Only .csv files are accepted.",
             )
 
-        # 2. Size check (non-empty and <= 10 MB)
+        # 2. Size check (non-empty and <= configured max MB cap)
+        from app.services.admin_service import AdminService
+        max_bytes = min(MAX_IMPORT_FILE_BYTES, AdminService.get_max_import_bytes())
+        max_mb = max_bytes // (1024 * 1024)
         file_size = len(content_bytes)
         if file_size == 0:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Uploaded CSV file is empty.",
             )
-        if file_size > MAX_IMPORT_FILE_BYTES:
+        if file_size > max_bytes:
             raise HTTPException(
                 status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                detail=f"File exceeds maximum allowed size of 10 MB ({file_size:,} bytes received).",
+                detail=f"File exceeds maximum allowed size of {max_mb} MB ({file_size:,} bytes received).",
             )
 
         # 3. Safe UTF-8 decoding & CSV parsing

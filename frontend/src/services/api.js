@@ -221,6 +221,22 @@ export const api = {
     return { blob, filename };
   },
 
+  // ── User Management & Settings (Phase 8) ──────────────────────────────────
+  getRoleMatrix: () => fetchJson('/api/users/roles/matrix'),
+  getUsers: (params = {}) => fetchJson('/api/users', params),
+  getUserDetail: (userId) => fetchJson(`/api/users/${userId}`),
+  createUser: (payload) => fetchJson('/api/users', {}, 'POST', payload),
+  updateUser: (userId, payload) => fetchJson(`/api/users/${userId}`, {}, 'PATCH', payload),
+  updateUserStatus: (userId, isActive) =>
+    fetchJson(`/api/users/${userId}/status`, {}, 'PATCH', { is_active: isActive }),
+  resetUserPassword: (userId, payload) =>
+    fetchJson(`/api/users/${userId}/reset-password`, {}, 'POST', payload),
+  getSettings: () => fetchJson('/api/settings'),
+  updateSettings: (payload) => fetchJson('/api/settings', {}, 'PUT', payload),
+  updateOwnProfile: (payload) => fetchJson('/api/settings/profile', {}, 'PATCH', payload),
+  changeOwnPassword: (payload) => fetchJson('/api/settings/profile/password', {}, 'POST', payload),
+  getAuditLogs: (params = {}) => fetchJson('/api/settings/audit-logs', params),
+
   // ── Model Performance & Explainable AI (Page 4) ──────────────────────────
   getModelPerformance: () => fetchJson('/api/model/performance'),
   getModelKPIs: () => fetchJson('/api/model/kpis'),
