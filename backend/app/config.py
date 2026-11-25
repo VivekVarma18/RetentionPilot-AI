@@ -14,6 +14,11 @@ MODEL_PATH = DATA_DIR / "gradient_boosting_initial.pkl"
 SHAP_IMPORTANCE_IMG = DATA_DIR / "shap_feature_importance.png"
 SHAP_SUMMARY_IMG = DATA_DIR / "shap_summary.png"
 
+# Isolated Read/Write Storage for Phase 3 Data Imports (completely separate from canonical cohort)
+IMPORT_DATA_DIR = PROJECT_ROOT / "backend" / "data"
+IMPORT_DB_PATH = IMPORT_DATA_DIR / "imports.duckdb"
+MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
+
 # Benchmark Ground-Truth Constants (Verified from cohort)
 GROUND_TRUTH = {
     "total_customers": 1918,

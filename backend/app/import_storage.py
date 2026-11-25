@@ -1,0 +1,112 @@
+"""
+Isolated DuckDB storage layer for RetentionPilot AI Phase 3: Data Import.
+Uses a dedicated DuckDB database (backend/data/imports.duckdb) so canonical
+baseline datasets, DuckDB analytics tables, ML models, and SHAP artifacts
+are never modified.
+"""
+import threading
+from pathlib import Path
+import duckdb
+
+from app.config import IMPORT_DB_PATH
+
+
+class ImportStorage:
+    """Thread-safe manager for the isolated imports DuckDB database."""
+
+    _lock = threading.RLock()
+
+    def __init__(self, db_path: Path = IMPORT_DB_PATH):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_schema()
+
+    def connect(self):
+        return duckdb.connect(str(self.db_path))
+
+    def _init_schema(self):
+        with self._lock:
+            con = self.connect()
+            try:
+                con.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS staged_validations (
+                        validation_id VARCHAR PRIMARY KEY,
+                        filename VARCHAR NOT NULL,
+                        file_hash VARCHAR NOT NULL,
+                        file_size_bytes BIGINT NOT NULL,
+                        uploaded_by VARCHAR NOT NULL,
+                        created_at TIMESTAMP NOT NULL,
+                        total_rows INTEGER NOT NULL,
+                        valid_rows INTEGER NOT NULL,
+                        invalid_rows INTEGER NOT NULL,
+                        duplicate_rows INTEGER NOT NULL,
+                        warning_count INTEGER NOT NULL,
+                        model_ready BOOLEAN NOT NULL,
+                        summary_json VARCHAR NOT NULL,
+                        validated_rows_json VARCHAR NOT NULL,
+                        consumed BOOLEAN NOT NULL DEFAULT FALSE
+                    )
+                    """
+                )
+                con.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS import_batches (
+                        batch_id VARCHAR PRIMARY KEY,
+                        validation_id VARCHAR NOT NULL,
+                        filename VARCHAR NOT NULL,
+                        file_hash VARCHAR NOT NULL,
+                        file_size_bytes BIGINT NOT NULL,
+                        uploaded_at TIMESTAMP NOT NULL,
+                        uploaded_by VARCHAR NOT NULL,
+                        total_rows INTEGER NOT NULL,
+                        valid_rows INTEGER NOT NULL,
+                        imported_rows INTEGER NOT NULL,
+                        skipped_rows INTEGER NOT NULL,
+                        invalid_rows INTEGER NOT NULL,
+                        duplicate_rows INTEGER NOT NULL,
+                        warning_count INTEGER NOT NULL,
+                        model_ready BOOLEAN NOT NULL,
+                        missing_model_features_json VARCHAR NOT NULL,
+                        unexpected_columns_json VARCHAR NOT NULL,
+                        status VARCHAR NOT NULL,
+                        duplicate_policy VARCHAR NOT NULL,
+                        summary_json VARCHAR NOT NULL
+                    )
+                    """
+                )
+                con.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS imported_customers (
+                        import_record_id VARCHAR PRIMARY KEY,
+                        batch_id VARCHAR NOT NULL,
+                        organization_id BIGINT NOT NULL,
+                        row_number INTEGER NOT NULL,
+                        industry VARCHAR,
+                        plan_tier VARCHAR,
+                        country VARCHAR,
+                        employee_band VARCHAR,
+                        acquisition_channel VARCHAR,
+                        historical_paid_revenue DOUBLE,
+                        customer_tenure_days INTEGER,
+                        subscription_age_days INTEGER,
+                        total_users INTEGER,
+                        active_user_ratio DOUBLE,
+                        warnings_json VARCHAR NOT NULL,
+                        raw_payload_json VARCHAR NOT NULL,
+                        imported_at TIMESTAMP NOT NULL
+                    )
+                    """
+                )
+            finally:
+                con.close()
+
+
+_default_storage: ImportStorage | None = None
+
+
+def get_import_storage() -> ImportStorage:
+    global _default_storage
+    if _default_storage is None:
+        _default_storage = ImportStorage(IMPORT_DB_PATH)
+    return _default_storage

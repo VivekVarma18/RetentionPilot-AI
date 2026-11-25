@@ -45,7 +45,12 @@ async function fetchJson(endpoint, params = {}, method = 'GET', body = null) {
 
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error(`API Error ${res.status}: ${errText || res.statusText}`);
+      let detailMsg = errText || res.statusText;
+      try {
+        const parsed = JSON.parse(errText);
+        if (parsed?.detail) detailMsg = parsed.detail;
+      } catch { /* plain text fallback */ }
+      throw new Error(detailMsg);
     }
 
     return await res.json();
@@ -85,6 +90,20 @@ export const api = {
   // ── Customer Management (Phase 2) ─────────────────────────────────────────
   getCustomers: (params = {}) => fetchJson('/api/customers', params),
   getCustomerDetail: (organizationId) => fetchJson(`/api/customers/${organizationId}`),
+
+  // ── Data Import (Phase 3) ─────────────────────────────────────────────────
+  validateImport: (file) => {
+    const form = new FormData();
+    form.append('file', file);
+    return fetchJson('/api/imports/validate', {}, 'POST', form);
+  },
+  confirmImport: (validationId, duplicatePolicy = 'skip') =>
+    fetchJson('/api/imports/confirm', {}, 'POST', {
+      validation_id: validationId,
+      duplicate_policy: duplicatePolicy,
+    }),
+  getImportHistory: () => fetchJson('/api/imports'),
+  getImportBatchDetail: (batchId) => fetchJson(`/api/imports/${batchId}`),
 
   // ── Model Performance & Explainable AI (Page 4) ──────────────────────────
   getModelPerformance: () => fetchJson('/api/model/performance'),

@@ -37,7 +37,7 @@ const BREADCRUMBS = {
   settings:   ['RetentionPilot AI', 'Administration', 'Settings & Users'],
 };
 
-const LIVE_TABS = new Set(['overview', 'customers', 'churn', 'retention', 'model']);
+const LIVE_TABS = new Set(['overview', 'customers', 'import', 'churn', 'retention', 'model']);
 
 function Dashboard() {
   const { logout } = useAuth();
