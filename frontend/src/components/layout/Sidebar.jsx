@@ -21,7 +21,7 @@ export const NAV_SECTIONS = [
       { id: 'churn',      label: 'Churn Analysis',          icon: TrendingDown,    badge: 'Live' },
       { id: 'retention',  label: 'Customer Risk & Retention', icon: ShieldAlert,   badge: 'Live' },
       { id: 'actions',    label: 'Retention Action Center', icon: Target,          badge: 'Live' },
-      { id: 'value',      label: 'Customer Value',          icon: DollarSign,      badge: 'Soon' },
+      { id: 'value',      label: 'Customer Value & CLV',    icon: DollarSign,      badge: 'Live' },
       { id: 'model',      label: 'Model Performance & XAI', icon: BrainCircuit,    badge: 'Live' },
       { id: 'reports',    label: 'Reports',                 icon: FileBarChart2,   badge: 'Soon' },
     ],

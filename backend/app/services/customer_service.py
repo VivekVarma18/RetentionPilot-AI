@@ -3,6 +3,7 @@ import math
 from typing import Optional, Dict, Any
 import pandas as pd
 
+from app.clv_engine import get_clv_engine
 from app.database import get_db
 from app.schemas.customers import (
     CustomerDirectoryKPIs,
@@ -266,6 +267,13 @@ class CustomerService:
         fail_rate_90d = _safe_float(row.get("payment_failure_rate_90d"))
         actual_churn = int(row["actual_churn"])
 
+        # Enrich with Phase 6 leakage-safe 90d ML estimate & 12M survival scenario
+        clv_df = get_clv_engine().get_baseline_clv_frame()
+        clv_match = clv_df[clv_df["organization_id"] == int(organization_id)]
+        est_90d = float(clv_match.iloc[0]["estimated_future_rev_90d"]) if not clv_match.empty else None
+        clv_12m = float(clv_match.iloc[0]["projected_clv_12m_scenario"]) if not clv_match.empty else None
+        risk_12m = float(clv_match.iloc[0]["revenue_at_risk_12m"]) if not clv_match.empty else None
+
         return CustomerDetailResponse(
             organization_id=int(row["organization_id"]),
             industry=str(row["industry"]).title(),
@@ -320,10 +328,17 @@ class CustomerService:
             actual_churn=actual_churn,
             observed_status="Churned" if actual_churn == 1 else "Retained",
 
+            estimated_future_rev_90d=est_90d,
+            estimated_future_rev_90d_formatted=f"${est_90d:,.2f}" if est_90d is not None else None,
+            projected_clv_12m_scenario=clv_12m,
+            projected_clv_12m_scenario_formatted=f"${clv_12m:,.2f}" if clv_12m is not None else None,
+            revenue_at_risk_12m=risk_12m,
+            clv_methodology_label="Validated 90d ML Regression (OOF) + 12M Survival Scenario",
             revenue_vs_clv_note=(
                 "Historical Paid Revenue reflects cumulative past billed collections as of 30-Sep-2025. "
-                "It is distinct from forward-looking Predicted Customer Lifetime Value (CLV), which is not "
-                "estimated in this module."
+                "Estimated 90d Future Revenue comes from a leakage-safe Gradient Boosting Regressor validated "
+                "on post-snapshot Q4 2025 invoices, while 12M Expected CLV is a survival-adjusted scenario "
+                "projection (not guaranteed future revenue)."
             ),
             shap_availability_note=(
                 "Individual account-level SHAP attributions are not precomputed in the project artifacts. "

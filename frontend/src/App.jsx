@@ -31,13 +31,13 @@ const BREADCRUMBS = {
   churn:      ['RetentionPilot AI', 'Workspace', 'Churn Analysis'],
   retention:  ['RetentionPilot AI', 'Workspace', 'Customer Risk & Retention'],
   actions:    ['RetentionPilot AI', 'Workspace', 'Retention Action Center'],
-  value:      ['RetentionPilot AI', 'Workspace', 'Customer Value'],
+  value:      ['RetentionPilot AI', 'Workspace', 'Customer Value & CLV'],
   model:      ['RetentionPilot AI', 'Workspace', 'Model Performance & XAI'],
   reports:    ['RetentionPilot AI', 'Workspace', 'Reports'],
   settings:   ['RetentionPilot AI', 'Administration', 'Settings & Users'],
 };
 
-const LIVE_TABS = new Set(['overview', 'customers', 'import', 'predict', 'churn', 'retention', 'actions', 'model']);
+const LIVE_TABS = new Set(['overview', 'customers', 'import', 'predict', 'churn', 'retention', 'actions', 'value', 'model']);
 
 function Dashboard() {
   const { logout } = useAuth();
@@ -131,7 +131,7 @@ function Dashboard() {
             onConsumeDraft={() => setPendingTaskDraft(null)}
           />
         );
-      case 'value':     return <CustomerValue />;
+      case 'value':     return <CustomerValue onCreateTask={handleStartRetentionTask} />;
       case 'reports':   return <Reports />;
       case 'settings':  return <SettingsUsers />;
       default:          return null;

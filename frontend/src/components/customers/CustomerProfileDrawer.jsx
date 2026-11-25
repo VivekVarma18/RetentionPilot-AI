@@ -293,6 +293,40 @@ export default function CustomerProfileDrawer({
                   />
                 </div>
 
+                {/* Validated Future Value & 12M Survival Scenario (Phase 6) */}
+                {profile.estimated_future_rev_90d != null && (
+                  <div className="pt-2 border-t border-slate-100 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-blue-800">
+                        Forward-Looking Value Estimates
+                      </span>
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                        {profile.clv_methodology_label || '90d ML + 12M Survival Scenario'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <MetricBox
+                        label="Est. 90-Day Future Rev"
+                        value={profile.estimated_future_rev_90d_formatted}
+                        subtext="Validated 5-fold OOF GBR"
+                        accentColor="#1E3A8A"
+                      />
+                      <MetricBox
+                        label="12M CLV Scenario"
+                        value={profile.projected_clv_12m_scenario_formatted}
+                        subtext="Survival-adjusted projection"
+                        accentColor="#10B981"
+                      />
+                      <MetricBox
+                        label="12M Churn Exposure"
+                        value={profile.revenue_at_risk_12m != null ? `$${profile.revenue_at_risk_12m.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '—'}
+                        subtext="Expected churn loss (12M)"
+                        accentColor={(profile.revenue_at_risk_12m ?? 0) > 1000 ? '#EF4444' : undefined}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {/* Explicit Historical Revenue vs Predicted CLV distinction */}
                 <div className="bg-amber-50/80 border border-amber-200/80 rounded-lg p-3 flex items-start gap-2.5 text-xs text-amber-900">
                   <AlertCircle size={15} className="text-amber-600 shrink-0 mt-0.5" />

@@ -159,6 +159,42 @@ export const api = {
     fetchJson(`/api/actions/tasks/${taskId}/interactions`, {}, 'POST', payload),
   listTaskInteractions: (taskId) => fetchJson(`/api/actions/tasks/${taskId}/interactions`),
 
+  // ── Customer Value & CLV (Phase 6) ────────────────────────────────────────
+  getValueOverview: (params = {}) => fetchJson('/api/value/overview', params),
+  getValueSegments: (params = {}) => fetchJson('/api/value/segments', params),
+  getValueDistribution: (params = {}) => fetchJson('/api/value/distribution', params),
+  getValueCustomers: (params = {}) => fetchJson('/api/value/customers', params),
+  getValueCustomerDetail: (organizationId, params = {}) => fetchJson(`/api/value/customers/${organizationId}`, params),
+  getValueMethodology: () => fetchJson('/api/value/methodology'),
+  exportValueCustomersCsv: async (params = {}) => {
+    const url = new URL(`${API_BASE_URL}/api/value/export`);
+    Object.keys(params).forEach(key => {
+      if (params[key] !== undefined && params[key] !== null && params[key] !== 'All' && params[key] !== '') {
+        url.searchParams.append(key, params[key]);
+      }
+    });
+    const res = await fetch(url.toString(), { method: 'GET', headers: buildHeaders() });
+    if (res.status === 401) {
+      localStorage.removeItem('rp_token');
+      localStorage.removeItem('rp_user');
+      window.location.href = '/';
+      throw new Error('Session expired. Please log in again.');
+    }
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text || `Export failed (${res.status})`);
+    }
+    const blob = await res.blob();
+    const downloadUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+    a.download = `customer_value_${params.source_type || 'baseline'}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(downloadUrl);
+  },
+
   // ── Model Performance & Explainable AI (Page 4) ──────────────────────────
   getModelPerformance: () => fetchJson('/api/model/performance'),
   getModelKPIs: () => fetchJson('/api/model/kpis'),

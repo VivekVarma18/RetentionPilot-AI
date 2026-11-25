@@ -1,0 +1,129 @@
+{
+  "methodology_version": "clv_90d_ml_plus_12m_survival_v1",
+  "model_artifact": "backend/data/clv/future_rev_90d_gbr.pkl",
+  "canonical_churn_model_sha256": "f7ccb9d37564d92483e138d4d352c976af125dfd02697224b23f6b6e2e619f30",
+  "snapshot_cutoff": "2025-09-30",
+  "post_snapshot_target_window": "2025-10-01 to 2025-12-31 (90 days)",
+  "target_variable": "Observed post-snapshot Q4 2025 paid invoice revenue ($)",
+  "observed_post_snapshot_total_usd": 3792924.0,
+  "observed_post_snapshot_paying_orgs": 1040,
+  "feature_count": 27,
+  "categorical_features": [
+    "industry",
+    "country",
+    "employee_band",
+    "acquisition_channel",
+    "plan_tier"
+  ],
+  "numeric_features": [
+    "customer_tenure_days",
+    "seats",
+    "subscription_age_days",
+    "total_users",
+    "active_users",
+    "deactivated_users",
+    "active_user_ratio",
+    "usage_events_30d",
+    "usage_events_60d",
+    "usage_events_90d",
+    "days_since_last_activity",
+    "total_invoices_90d",
+    "paid_invoice_count_90d",
+    "failed_invoice_count_90d",
+    "refunded_invoice_count_90d",
+    "open_invoice_count_90d",
+    "paid_revenue_90d",
+    "refunded_amount_90d",
+    "payment_failure_rate_90d",
+    "has_invoice_90d",
+    "historical_paid_revenue",
+    "paid_invoice_count"
+  ],
+  "leakage_safeguards": [
+    "All 27 predictors strictly precede or terminate at the 2025-09-30 snapshot boundary.",
+    "actual_churn (Q4 outcome) and predicted_churn_probability are excluded from the regression predictors.",
+    "Canonical cohort accounts use 5-fold out-of-fold cross_val_predict estimates (never in-sample fits).",
+    "Standalone regressor artifact stored in backend/data/clv/; canonical gradient_boosting_initial.pkl untouched."
+  ],
+  "holdout_validation": {
+    "test_size": 384,
+    "train_size": 1534,
+    "mae": 1006.36,
+    "rmse": 2311.83,
+    "r2": 0.5779,
+    "mean_baseline": {
+      "name": "Cohort Training Mean Baseline",
+      "mae": 2405.78,
+      "rmse": 3559.76,
+      "r2": -0.0007
+    },
+    "persistence_baseline": {
+      "name": "Prior 90-Day Revenue Persistence",
+      "mae": 1711.08,
+      "rmse": 4023.4,
+      "r2": -0.2784
+    }
+  },
+  "cross_validation": {
+    "n_splits": 5,
+    "oof_mae": 1004.45,
+    "oof_rmse": 1984.16,
+    "oof_r2": 0.6441
+  },
+  "top_revenue_predictors": [
+    {
+      "feature": "plan_tier_enterprise",
+      "importance": 0.5927
+    },
+    {
+      "feature": "seats",
+      "importance": 0.0922
+    },
+    {
+      "feature": "subscription_age_days",
+      "importance": 0.0724
+    },
+    {
+      "feature": "paid_revenue_90d",
+      "importance": 0.0485
+    },
+    {
+      "feature": "plan_tier_business",
+      "importance": 0.0413
+    },
+    {
+      "feature": "paid_invoice_count",
+      "importance": 0.0251
+    },
+    {
+      "feature": "customer_tenure_days",
+      "importance": 0.0202
+    },
+    {
+      "feature": "total_invoices_90d",
+      "importance": 0.0165
+    },
+    {
+      "feature": "paid_invoice_count_90d",
+      "importance": 0.0162
+    },
+    {
+      "feature": "industry_government",
+      "importance": 0.0145
+    },
+    {
+      "feature": "historical_paid_revenue",
+      "importance": 0.0088
+    },
+    {
+      "feature": "plan_tier_free",
+      "importance": 0.0048
+    }
+  ],
+  "scenario_12m_assumption": "Because canonical billing invoices end at 2025-12-31 (90 days post-snapshot), 12-Month Expected CLV is explicitly calculated as a deterministic survival-adjusted scenario projection: Est_90d_Future_Rev * sum_{q=0..3} (1 - p_churn)^q, using the active churn model probability. It is NOT a supervised 12-month ML forecast.",
+  "additional_data_required_for_full_clv": [
+    "12 to 36 months of post-snapshot renewal & expansion invoices for longitudinal ML training.",
+    "Customer acquisition cost (CAC) and gross margin percentages to model net margin CLV.",
+    "Contract renewal dates and multi-year commitment terms to capture lumpy annual billing spikes."
+  ]
+}

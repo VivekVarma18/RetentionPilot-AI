@@ -117,6 +117,14 @@ class CustomerDetailResponse(BaseModel):
     actual_churn: int
     observed_status: str
 
+    # Validated Future Value & Scenario CLV (Phase 6)
+    estimated_future_rev_90d: Optional[float] = None
+    estimated_future_rev_90d_formatted: Optional[str] = None
+    projected_clv_12m_scenario: Optional[float] = None
+    projected_clv_12m_scenario_formatted: Optional[str] = None
+    revenue_at_risk_12m: Optional[float] = None
+    clv_methodology_label: Optional[str] = None
+
     # Transparency & Governance Notes
     revenue_vs_clv_note: str
     shap_availability_note: str
