@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.git/
+.env
+.venv/
+customer_churn_clv/.venv/
+frontend/node_modules/
+frontend/dist/
+backend/data/*.duckdb*
+scratch/
+page4_review_screenshots/
+pahse docs/
+*.pbix
+*.docx

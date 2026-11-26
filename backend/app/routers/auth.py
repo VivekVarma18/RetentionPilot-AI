@@ -5,11 +5,12 @@ GET  /api/auth/me     — returns current user profile (requires valid active to
 """
 from datetime import timedelta
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel
 
 from app.auth import verify_password, create_access_token, decode_token
+from app.security import extract_client_ip, get_login_rate_limiter
 from app.services.admin_service import AdminService
 from app.users import get_user, record_user_login, User
 
@@ -77,8 +78,17 @@ def require_role(*roles: str):
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(form_data: OAuth2PasswordRequestForm = Depends()):
-    """Authenticate user and return a signed JWT access token."""
+def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends()):
+    """Authenticate user and return a signed JWT access token (IP rate-limited)."""
+    client_ip = extract_client_ip(request)
+    allowed, retry_after, _ = get_login_rate_limiter().check_and_record(client_ip)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Too many login attempts from this IP. Please retry in {retry_after} seconds.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     user = get_user(form_data.username)
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(

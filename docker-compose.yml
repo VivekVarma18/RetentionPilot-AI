@@ -1,0 +1,40 @@
+# RetentionPilot AI — Single-Node Production Compose Configuration (AUD-07 / AUD-08)
+# Note: Operational state (users, settings, imports, predictions, tasks, audit logs)
+# is persisted in DuckDB on the named volume `retentionpilot_data:/data`.
+# Because DuckDB permits one read-write process, keep `workers=1` (no horizontal scaling).
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: retentionpilot-backend
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      HOST: 0.0.0.0
+      PORT: 8000
+      UVICORN_WORKERS: 1
+      WEB_CONCURRENCY: 1
+      IMPORT_DB_PATH: /data/imports.duckdb
+      RETENTIONPILOT_SECRET_KEY: ${RETENTIONPILOT_SECRET_KEY:?Set a strong >=32-char RETENTIONPILOT_SECRET_KEY}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-}
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-true}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      AUTH_LOGIN_RATE_LIMIT: ${AUTH_LOGIN_RATE_LIMIT:-10}
+      AUTH_LOGIN_WINDOW_SECONDS: ${AUTH_LOGIN_WINDOW_SECONDS:-60}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - retentionpilot_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  retentionpilot_data:
+    driver: local

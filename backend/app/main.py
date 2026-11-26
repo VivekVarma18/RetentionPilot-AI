@@ -1,9 +1,10 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 import logging
 from app.auth import validate_security_configuration
-from app.config import GROUND_TRUTH, is_production
+from app.config import GROUND_TRUTH, get_cors_allow_origins, is_production
 from app.database import get_db
+from app.security import build_security_headers
 from app.users import ensure_default_users_seeded
 from app.routers import overview, churn, risk, model
 from app.routers import auth as auth_router
@@ -23,75 +24,99 @@ logging.basicConfig(
 )
 logger = logging.getLogger("backend.main")
 
-app = FastAPI(
-    title="RetentionPilot AI — Customer Churn & CLV Intelligence API",
-    description="Explainable AI & Machine Learning Retention Platform for SaaS",
-    version="2.0.0"
-)
 
-# Enable CORS for React Frontend (Vite default is 5173, also permit local ports)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "*"
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+def create_app() -> FastAPI:
+    """
+    Application factory for RetentionPilot AI.
+    Enforces strict production controls when APP_ENV=production:
+    - Disables /docs, /redoc, and /openapi.json (AUD-08)
+    - Configures explicit CORS origins without wildcards (AUD-05)
+    - Attaches HTTP security headers & CSP (AUD-09)
+    - Validates JWT secret, CORS, and single-worker DuckDB constraints on startup
+    """
+    prod_mode = is_production()
+    application = FastAPI(
+        title="RetentionPilot AI — Customer Churn & CLV Intelligence API",
+        description="Explainable AI & Machine Learning Retention Platform for SaaS",
+        version="2.0.0",
+        docs_url=None if prod_mode else "/docs",
+        redoc_url=None if prod_mode else "/redoc",
+        openapi_url=None if prod_mode else "/openapi.json",
+    )
 
-# Security Note: Do NOT mount DATA_DIR (customer_churn_clv/) via StaticFiles, as that would
-# publicly expose CSV datasets, Parquet files, DuckDB tables, and serialized model pickles.
-# Approved SHAP plots are served exclusively via authenticated GET /api/model/shap/{image_name}.
+    allowed_origins = get_cors_allow_origins()
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Accept"],
+    )
 
-# Include Routers
-app.include_router(auth_router.router)
-app.include_router(customers_router.router)
-app.include_router(imports_router.router)
-app.include_router(predictions_router.router)
-app.include_router(actions_router.router)
-app.include_router(value_router.router)
-app.include_router(reports_router.router)
-app.include_router(users_router.router)
-app.include_router(settings_router.router)
-app.include_router(overview.router)
-app.include_router(churn.router)
-app.include_router(risk.router)
-app.include_router(model.router)
+    @application.middleware("http")
+    async def attach_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        for header_name, header_val in build_security_headers(request.url.path, is_production()).items():
+            response.headers.setdefault(header_name, header_val)
+        return response
 
-@app.on_event("startup")
-def startup_event():
-    validate_security_configuration()
-    if is_production():
-        ensure_default_users_seeded()
-    logger.info("Initializing Read-Only Data Repository & Model Pipeline...")
-    db = get_db()
-    df = db.get_cohort()
-    logger.info(f"Cohort loaded: {len(df)} customers. Ground truth check: {len(df) == GROUND_TRUTH['total_customers']}")
+    # Security Note: Do NOT mount DATA_DIR (customer_churn_clv/) via StaticFiles, as that would
+    # publicly expose CSV datasets, Parquet files, DuckDB tables, and serialized model pickles.
+    # Approved SHAP plots are served exclusively via authenticated GET /api/model/shap/{image_name}.
 
-@app.get("/health", tags=["System"])
-@app.get("/api/health", tags=["System"])
-def health_check():
-    """Health check endpoint to verify backend operational readiness."""
-    db = get_db()
-    df = db.get_cohort()
-    return {
-        "status": "healthy",
-        "project": "Customer Churn and Lifetime Value Prediction using Gradient Boosting with Explainable AI",
-        "cohort_size": len(df),
-        "ground_truth_aligned": bool(len(df) == GROUND_TRUTH["total_customers"]),
-        "model_loaded": bool(db.get_model() is not None)
-    }
+    # Include Routers
+    application.include_router(auth_router.router)
+    application.include_router(customers_router.router)
+    application.include_router(imports_router.router)
+    application.include_router(predictions_router.router)
+    application.include_router(actions_router.router)
+    application.include_router(value_router.router)
+    application.include_router(reports_router.router)
+    application.include_router(users_router.router)
+    application.include_router(settings_router.router)
+    application.include_router(overview.router)
+    application.include_router(churn.router)
+    application.include_router(risk.router)
+    application.include_router(model.router)
 
-@app.get("/", tags=["System"])
-def root():
-    return {
-        "name": "Customer Churn & Retention Analytics API",
-        "version": "1.0.0",
-        "docs_url": "/docs",
-        "health_url": "/api/health"
-    }
+    @application.on_event("startup")
+    def startup_event():
+        validate_security_configuration()
+        if is_production():
+            ensure_default_users_seeded()
+        logger.info("Initializing Read-Only Data Repository & Model Pipeline...")
+        db = get_db()
+        df = db.get_cohort()
+        logger.info(
+            "Cohort loaded: %d customers. Ground truth check: %s",
+            len(df),
+            len(df) == GROUND_TRUTH["total_customers"],
+        )
+
+    @application.get("/health", tags=["System"])
+    @application.get("/api/health", tags=["System"])
+    def health_check():
+        """Health check endpoint to verify backend operational readiness."""
+        db = get_db()
+        df = db.get_cohort()
+        return {
+            "status": "healthy",
+            "project": "Customer Churn and Lifetime Value Prediction using Gradient Boosting with Explainable AI",
+            "cohort_size": len(df),
+            "ground_truth_aligned": bool(len(df) == GROUND_TRUTH["total_customers"]),
+            "model_loaded": bool(db.get_model() is not None),
+        }
+
+    @application.get("/", tags=["System"])
+    def root():
+        return {
+            "name": "Customer Churn & Retention Analytics API",
+            "version": "1.0.0",
+            "docs_url": None if is_production() else "/docs",
+            "health_url": "/api/health",
+        }
+
+    return application
+
+
+app = create_app()

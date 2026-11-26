@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import List, Tuple
 
 # Runtime environment ("development" | "staging" | "production")
 def get_app_env() -> str:
@@ -21,10 +22,58 @@ MODEL_PATH = DATA_DIR / "gradient_boosting_initial.pkl"
 SHAP_IMPORTANCE_IMG = DATA_DIR / "shap_feature_importance.png"
 SHAP_SUMMARY_IMG = DATA_DIR / "shap_summary.png"
 
-# Isolated Read/Write Storage for Phase 3 Data Imports (completely separate from canonical cohort)
+# Isolated Read/Write Storage for Operational State & Phase 3 Data Imports
 IMPORT_DATA_DIR = PROJECT_ROOT / "backend" / "data"
-IMPORT_DB_PATH = IMPORT_DATA_DIR / "imports.duckdb"
+
+def get_import_db_path() -> Path:
+    """Returns configured operational DuckDB path, defaulting to backend/data/imports.duckdb."""
+    raw = os.environ.get("IMPORT_DB_PATH", "").strip()
+    if raw:
+        return Path(raw).expanduser().resolve()
+    return IMPORT_DATA_DIR / "imports.duckdb"
+
+IMPORT_DB_PATH = get_import_db_path()
 MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
+
+# CORS Origins Configuration (AUD-05)
+DEFAULT_DEV_CORS_ORIGINS: List[str] = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+
+def get_raw_cors_origins() -> List[str]:
+    raw = os.environ.get("CORS_ALLOW_ORIGINS", "")
+    return [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
+
+def get_cors_allow_origins() -> List[str]:
+    """
+    Returns explicitly allowed frontend origins parsed from CORS_ALLOW_ORIGINS.
+    - Production: removes wildcard '*', defaults to [] (same-origin reverse proxy only) if unset.
+    - Development: uses parsed origins if set (filtering wildcard '*'), otherwise local dev ports.
+    """
+    parsed = [origin for origin in get_raw_cors_origins() if origin != "*"]
+    if is_production():
+        return parsed
+    if get_raw_cors_origins():
+        return parsed
+    return list(DEFAULT_DEV_CORS_ORIGINS)
+
+# Auth Login Rate Limit Configuration (AUD-09)
+def get_auth_login_rate_limit() -> Tuple[int, int]:
+    """Returns (max_attempts, window_seconds) for POST /api/auth/login per IP."""
+    try:
+        max_attempts = max(1, int(os.environ.get("AUTH_LOGIN_RATE_LIMIT", "10").strip()))
+    except ValueError:
+        max_attempts = 10
+    try:
+        window_seconds = max(1, int(os.environ.get("AUTH_LOGIN_WINDOW_SECONDS", "60").strip()))
+    except ValueError:
+        window_seconds = 60
+    return max_attempts, window_seconds
 
 # Benchmark Ground-Truth Constants (Verified from cohort)
 GROUND_TRUTH = {

@@ -11,7 +11,7 @@ from typing import Optional
 from jose import JWTError, jwt
 import bcrypt as _bcrypt
 
-from app.config import is_production
+from app.config import get_raw_cors_origins, is_production
 
 _DEV_FALLBACK_SECRET = "retentionpilot-dev-secret-change-in-production-2026"
 MIN_PRODUCTION_SECRET_LENGTH = 32
@@ -42,8 +42,24 @@ def get_jwt_secret_key() -> str:
 
 
 def validate_security_configuration() -> None:
-    """Validates JWT signing configuration during FastAPI startup."""
+    """
+    Validates mandatory security and runtime invariants during FastAPI startup:
+    - Strong RETENTIONPILOT_SECRET_KEY in production (AUD-02)
+    - Explicit CORS origins without wildcard '*' in production (AUD-05)
+    - Single-worker Uvicorn enforcement for DuckDB single-writer safety (AUD-07)
+    """
     get_jwt_secret_key()
+    if is_production():
+        if "*" in get_raw_cors_origins():
+            raise RuntimeError(
+                "Wildcard '*' in CORS_ALLOW_ORIGINS is forbidden when APP_ENV=production."
+            )
+        for env_key in ("WEB_CONCURRENCY", "UVICORN_WORKERS"):
+            val = os.environ.get(env_key, "").strip()
+            if val and val != "1":
+                raise RuntimeError(
+                    f"{env_key}={val} is unsupported in production; DuckDB requires single-worker mode (--workers 1)."
+                )
 
 
 # Keep module constant for backward compatibility in local development;

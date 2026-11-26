@@ -4,11 +4,12 @@ Uses a dedicated DuckDB database (backend/data/imports.duckdb) so canonical
 baseline datasets, DuckDB analytics tables, ML models, and SHAP artifacts
 are never modified.
 """
+import os
 import threading
 from pathlib import Path
 import duckdb
 
-from app.config import IMPORT_DB_PATH
+from app.config import get_import_db_path
 
 
 class ImportStorage:
@@ -16,8 +17,8 @@ class ImportStorage:
 
     _lock = threading.RLock()
 
-    def __init__(self, db_path: Path = IMPORT_DB_PATH):
-        self.db_path = Path(db_path)
+    def __init__(self, db_path: Path | None = None):
+        self.db_path = Path(db_path) if db_path is not None else get_import_db_path()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
@@ -234,10 +235,13 @@ class ImportStorage:
 
 
 _default_storage: ImportStorage | None = None
+_last_env_db_path: str = ""
 
 
 def get_import_storage() -> ImportStorage:
-    global _default_storage
-    if _default_storage is None:
-        _default_storage = ImportStorage(IMPORT_DB_PATH)
+    global _default_storage, _last_env_db_path
+    env_raw = os.environ.get("IMPORT_DB_PATH", "").strip()
+    if _default_storage is None or env_raw != _last_env_db_path:
+        _last_env_db_path = env_raw
+        _default_storage = ImportStorage(get_import_db_path())
     return _default_storage
