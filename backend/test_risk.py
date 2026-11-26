@@ -14,8 +14,13 @@ from app.main import app
 
 client = TestClient(app)
 
+def _auth_headers():
+    r = client.post("/api/auth/login", data={"username": "admin", "password": "RetentionAdmin2026!"})
+    assert r.status_code == 200
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
 def test_risk_summary_ground_truth():
-    response = client.get("/api/risk/summary")
+    response = client.get("/api/risk/summary", headers=_auth_headers())
     assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
     data = response.json()
 
@@ -80,8 +85,9 @@ def test_risk_summary_ground_truth():
 
 def test_risk_filtering():
     print("Testing dynamic filtering...")
+    hdrs = _auth_headers()
     # Filter by risk_category=High
-    res = client.get("/api/risk/summary?risk_category=High")
+    res = client.get("/api/risk/summary?risk_category=High", headers=hdrs)
     assert res.status_code == 200
     d = res.json()
     assert d["kpis"]["total_customers"] == 449
@@ -90,14 +96,14 @@ def test_risk_filtering():
     assert d["kpis"]["low_risk_customers"] == 0
 
     # Filter by priority_group=Priority 1
-    res = client.get("/api/risk/summary?priority_group=Priority 1")
+    res = client.get("/api/risk/summary?priority_group=Priority 1", headers=hdrs)
     assert res.status_code == 200
     d = res.json()
     assert d["kpis"]["total_customers"] == 43
     assert d["kpis"]["priority1_customers"] == 43
 
     # Filter by industry=software
-    res = client.get("/api/risk/summary?industry=software")
+    res = client.get("/api/risk/summary?industry=software", headers=hdrs)
     assert res.status_code == 200
     d = res.json()
     assert d["kpis"]["total_customers"] > 0

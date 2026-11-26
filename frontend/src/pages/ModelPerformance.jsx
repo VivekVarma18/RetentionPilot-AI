@@ -132,6 +132,7 @@ export default function ModelPerformance() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [shapTab, setShapTab] = useState('importance'); // 'importance' | 'summary'
+  const [shapUrls, setShapUrls] = useState({ importance: null, summary: null });
 
   const fetchModelData = useCallback(async () => {
     setLoading(true);
@@ -139,6 +140,19 @@ export default function ModelPerformance() {
       const data = await api.getModelPerformance();
       setModelData(data);
       setError(null);
+      try {
+        const [impUrl, sumUrl] = await Promise.all([
+          api.fetchModelShapImageUrl(data?.shap_images?.feature_importance || 'shap_feature_importance.png'),
+          api.fetchModelShapImageUrl(data?.shap_images?.summary || 'shap_summary.png'),
+        ]);
+        setShapUrls((prev) => {
+          if (prev.importance) window.URL.revokeObjectURL(prev.importance);
+          if (prev.summary) window.URL.revokeObjectURL(prev.summary);
+          return { importance: impUrl, summary: sumUrl };
+        });
+      } catch (imgErr) {
+        console.warn('SHAP visualizations could not be loaded:', imgErr);
+      }
     } catch (err) {
       console.error('Failed to fetch model performance:', err);
       setError('Failed to load model performance data from backend.');
@@ -148,6 +162,13 @@ export default function ModelPerformance() {
   }, []);
 
   useEffect(() => { fetchModelData(); }, [fetchModelData]);
+
+  useEffect(() => {
+    return () => {
+      if (shapUrls.importance) window.URL.revokeObjectURL(shapUrls.importance);
+      if (shapUrls.summary) window.URL.revokeObjectURL(shapUrls.summary);
+    };
+  }, [shapUrls]);
 
   const kpis   = modelData?.kpis;
   const cm     = modelData?.confusion_matrix;
@@ -447,24 +468,19 @@ export default function ModelPerformance() {
                 </span>
               </div>
               <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center">
-                <img
-                  src="http://127.0.0.1:8000/static/shap_feature_importance.png"
-                  alt="SHAP Feature Importance — Mean Absolute SHAP values for top 15 features"
-                  className="max-w-full h-auto"
-                  style={{ maxHeight: 480 }}
-                  onError={(e) => {
-                    e.target.style.display = 'none';
-                    e.target.nextSibling.style.display = 'flex';
-                  }}
-                />
-                <div
-                  style={{ display: 'none' }}
-                  className="w-full h-48 flex flex-col items-center justify-center gap-2 text-slate-400"
-                >
-                  <BarChart3 size={28} />
-                  <span className="text-xs">SHAP feature importance image not available</span>
-                  <span className="text-[10px]">Ensure FastAPI backend is running on :8000</span>
-                </div>
+                {shapUrls.importance ? (
+                  <img
+                    src={shapUrls.importance}
+                    alt="SHAP Feature Importance — Mean Absolute SHAP values for top 15 features"
+                    className="max-w-full h-auto"
+                    style={{ maxHeight: 480 }}
+                  />
+                ) : (
+                  <div className="w-full h-48 flex flex-col items-center justify-center gap-2 text-slate-400">
+                    <BarChart3 size={28} />
+                    <span className="text-xs">SHAP feature importance image not available</span>
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -479,23 +495,19 @@ export default function ModelPerformance() {
                 </span>
               </div>
               <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center">
-                <img
-                  src="http://127.0.0.1:8000/static/shap_summary.png"
-                  alt="SHAP Summary Bee-swarm — per-observation SHAP values for top 15 features"
-                  className="max-w-full h-auto"
-                  style={{ maxHeight: 480 }}
-                  onError={(e) => {
-                    e.target.style.display = 'none';
-                    e.target.nextSibling.style.display = 'flex';
-                  }}
-                />
-                <div
-                  style={{ display: 'none' }}
-                  className="w-full h-48 flex flex-col items-center justify-center gap-2 text-slate-400"
-                >
-                  <Eye size={28} />
-                  <span className="text-xs">SHAP summary image not available</span>
-                </div>
+                {shapUrls.summary ? (
+                  <img
+                    src={shapUrls.summary}
+                    alt="SHAP Summary Bee-swarm — per-observation SHAP values for top 15 features"
+                    className="max-w-full h-auto"
+                    style={{ maxHeight: 480 }}
+                  />
+                ) : (
+                  <div className="w-full h-48 flex flex-col items-center justify-center gap-2 text-slate-400">
+                    <Eye size={28} />
+                    <span className="text-xs">SHAP summary image not available</span>
+                  </div>
+                )}
               </div>
             </div>
           )}

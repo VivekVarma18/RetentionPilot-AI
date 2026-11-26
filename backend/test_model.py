@@ -12,9 +12,14 @@ from app.main import app
 
 client = TestClient(app)
 
+def _auth_headers():
+    r = client.post("/api/auth/login", data={"username": "admin", "password": "RetentionAdmin2026!"})
+    assert r.status_code == 200
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
 def test_model_performance_endpoint():
     print(">>> 1. Testing GET /api/model/performance ...")
-    response = client.get("/api/model/performance")
+    response = client.get("/api/model/performance", headers=_auth_headers())
     assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
     data = response.json()
 
@@ -73,8 +78,8 @@ def test_model_performance_endpoint():
 
     # --- Verify SHAP image paths ---
     shap = data["shap_images"]
-    assert "/static/shap_feature_importance.png" in shap["feature_importance"]
-    assert "/static/shap_summary.png" in shap["summary"]
+    assert "/api/model/shap/shap_feature_importance.png" in shap["feature_importance"]
+    assert "/api/model/shap/shap_summary.png" in shap["summary"]
     print("    [PASS] SHAP image paths verified")
 
     # --- Verify Tradeoff Analysis ---
@@ -94,7 +99,7 @@ def test_model_performance_endpoint():
 
 def test_model_kpis_endpoint():
     print(">>> 2. Testing GET /api/model/kpis ...")
-    response = client.get("/api/model/kpis")
+    response = client.get("/api/model/kpis", headers=_auth_headers())
     assert response.status_code == 200
     kpis = response.json()
     assert kpis["accuracy_pct"] == "69.01%"
@@ -104,7 +109,7 @@ def test_model_kpis_endpoint():
 
 def test_model_confusion_matrix_endpoint():
     print(">>> 3. Testing GET /api/model/confusion-matrix ...")
-    response = client.get("/api/model/confusion-matrix")
+    response = client.get("/api/model/confusion-matrix", headers=_auth_headers())
     assert response.status_code == 200
     cm = response.json()
     assert cm["true_negative"] == 217
@@ -114,7 +119,7 @@ def test_model_confusion_matrix_endpoint():
 
 def test_model_features_endpoint():
     print(">>> 4. Testing GET /api/model/features ...")
-    response = client.get("/api/model/features")
+    response = client.get("/api/model/features", headers=_auth_headers())
     assert response.status_code == 200
     features = response.json()
     assert len(features) == 15

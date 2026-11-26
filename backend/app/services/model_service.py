@@ -247,8 +247,8 @@ class ModelService:
             top_features=top_features,
             tradeoff_analysis=tradeoff,
             shap_images={
-                "feature_importance": "/static/shap_feature_importance.png",
-                "summary": "/static/shap_summary.png"
+                "feature_importance": "/api/model/shap/shap_feature_importance.png",
+                "summary": "/api/model/shap/shap_summary.png"
             },
             interpretations=interpretations
         )

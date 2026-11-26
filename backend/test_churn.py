@@ -7,13 +7,16 @@ from app.main import app
 
 def test_churn_api():
     client = TestClient(app)
+    login = client.post("/api/auth/login", data={"username": "admin", "password": "RetentionAdmin2026!"})
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
 
     print("=" * 70)
     print("RUNNING CHURN ANALYSIS BACKEND TEST SUITE")
     print("=" * 70)
 
     # 1. Test GET /api/churn/summary
-    response = client.get("/api/churn/summary")
+    response = client.get("/api/churn/summary", headers=headers)
     assert response.status_code == 200, f"Expected 200, got {response.status_code}"
     data = response.json()
 
@@ -84,7 +87,7 @@ def test_churn_api():
     print(f"   [PASS] Customer investigation table: {len(customers)} accounts loaded, sorted by churn status.")
 
     print(">>> 7. Testing Dynamic Slicing (industry=media, plan_tier=team)...")
-    res_filtered = client.get("/api/churn/summary?industry=media&plan_tier=team")
+    res_filtered = client.get("/api/churn/summary?industry=media&plan_tier=team", headers=headers)
     assert res_filtered.status_code == 200
     filt_data = res_filtered.json()
     assert filt_data["kpis"]["total_customers"] == 44

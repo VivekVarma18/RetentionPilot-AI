@@ -1,6 +1,13 @@
 import os
 from pathlib import Path
 
+# Runtime environment ("development" | "staging" | "production")
+def get_app_env() -> str:
+    return os.environ.get("APP_ENV", "development").strip().lower()
+
+def is_production() -> bool:
+    return get_app_env() == "production"
+
 # Base directories
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 PROJECT_ROOT = BASE_DIR

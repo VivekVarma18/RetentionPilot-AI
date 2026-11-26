@@ -1,10 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse
 import logging
-from app.config import DATA_DIR, GROUND_TRUTH
+from app.auth import validate_security_configuration
+from app.config import GROUND_TRUTH, is_production
 from app.database import get_db
+from app.users import ensure_default_users_seeded
 from app.routers import overview, churn, risk, model
 from app.routers import auth as auth_router
 from app.routers import customers as customers_router
@@ -44,10 +44,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Serve SHAP images and existing static artifacts safely
-if DATA_DIR.exists():
-    app.mount("/static", StaticFiles(directory=str(DATA_DIR)), name="static")
-    logger.info(f"Mounted static artifacts directory from {DATA_DIR}")
+# Security Note: Do NOT mount DATA_DIR (customer_churn_clv/) via StaticFiles, as that would
+# publicly expose CSV datasets, Parquet files, DuckDB tables, and serialized model pickles.
+# Approved SHAP plots are served exclusively via authenticated GET /api/model/shap/{image_name}.
 
 # Include Routers
 app.include_router(auth_router.router)
@@ -66,6 +65,9 @@ app.include_router(model.router)
 
 @app.on_event("startup")
 def startup_event():
+    validate_security_configuration()
+    if is_production():
+        ensure_default_users_seeded()
     logger.info("Initializing Read-Only Data Repository & Model Pipeline...")
     db = get_db()
     df = db.get_cohort()

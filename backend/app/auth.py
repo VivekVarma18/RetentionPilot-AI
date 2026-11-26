@@ -1,7 +1,8 @@
 """
 Auth configuration and JWT utilities for RetentionPilot AI.
-Uses python-jose for JWT tokens and passlib[bcrypt] for password hashing.
-No production credentials are hardcoded — demo seeds only.
+Uses python-jose for JWT tokens and bcrypt for password hashing.
+In production (APP_ENV=production), RETENTIONPILOT_SECRET_KEY is mandatory
+and fallback development secrets are rejected at startup and token runtime.
 """
 import os
 from datetime import datetime, timedelta, timezone
@@ -10,14 +11,44 @@ from typing import Optional
 from jose import JWTError, jwt
 import bcrypt as _bcrypt
 
-# ── JWT Config ────────────────────────────────────────────────────────────────
-# In production, load from environment variable; default is a local dev secret.
-SECRET_KEY = os.environ.get(
-    "RETENTIONPILOT_SECRET_KEY",
-    "retentionpilot-dev-secret-change-in-production-2026"
-)
+from app.config import is_production
+
+_DEV_FALLBACK_SECRET = "retentionpilot-dev-secret-change-in-production-2026"
+MIN_PRODUCTION_SECRET_LENGTH = 32
+
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.environ.get("ACCESS_TOKEN_EXPIRE_MINUTES", "480"))  # 8h
+
+
+def get_jwt_secret_key() -> str:
+    """
+    Returns active JWT signing secret.
+    Enforces a strong environment-supplied key when APP_ENV=production.
+    """
+    env_secret = os.environ.get("RETENTIONPILOT_SECRET_KEY", "").strip()
+    if is_production():
+        if not env_secret:
+            raise RuntimeError(
+                "RETENTIONPILOT_SECRET_KEY environment variable is required when APP_ENV=production."
+            )
+        if env_secret == _DEV_FALLBACK_SECRET or len(env_secret) < MIN_PRODUCTION_SECRET_LENGTH:
+            raise RuntimeError(
+                f"RETENTIONPILOT_SECRET_KEY must not match the development fallback and must be at least "
+                f"{MIN_PRODUCTION_SECRET_LENGTH} characters in production."
+            )
+        return env_secret
+
+    return env_secret or _DEV_FALLBACK_SECRET
+
+
+def validate_security_configuration() -> None:
+    """Validates JWT signing configuration during FastAPI startup."""
+    get_jwt_secret_key()
+
+
+# Keep module constant for backward compatibility in local development;
+# runtime JWT calls use get_jwt_secret_key() dynamically so env changes are respected.
+SECRET_KEY = os.environ.get("RETENTIONPILOT_SECRET_KEY", _DEV_FALLBACK_SECRET)
 
 
 # ── Password Hashing (bcrypt directly — avoids passlib/bcrypt 5.x incompatibility) ──
@@ -35,11 +66,11 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
         expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     )
     to_encode["exp"] = expire
-    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    return jwt.encode(to_encode, get_jwt_secret_key(), algorithm=ALGORITHM)
 
 
 def decode_token(token: str) -> Optional[dict]:
     try:
-        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        return jwt.decode(token, get_jwt_secret_key(), algorithms=[ALGORITHM])
     except JWTError:
         return None

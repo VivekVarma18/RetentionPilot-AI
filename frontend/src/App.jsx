@@ -84,7 +84,7 @@ function Dashboard() {
       setBackendHealth(health);
       setFilterOptions(options);
     } catch (err) {
-      setError('Could not connect to FastAPI backend on http://127.0.0.1:8000. Ensure run.py is active.');
+      setError('Could not connect to RetentionPilot AI backend API. Verify the API server is running.');
     }
   }, []);
 

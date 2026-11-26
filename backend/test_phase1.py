@@ -13,6 +13,11 @@ from app.config import GROUND_TRUTH
 
 client = TestClient(app)
 
+def _auth_headers():
+    r = client.post("/api/auth/login", data={"username": "admin", "password": "RetentionAdmin2026!"})
+    assert r.status_code == 200
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
 def test_health():
     print(">>> 1. Testing GET /api/health ...")
     resp = client.get("/api/health")
@@ -27,7 +32,7 @@ def test_health():
 
 def test_filter_options():
     print("\n>>> 2. Testing GET /api/overview/filters ...")
-    resp = client.get("/api/overview/filters")
+    resp = client.get("/api/overview/filters", headers=_auth_headers())
     assert resp.status_code == 200
     data = resp.json()
     print(f"Filter options: {len(data['industries'])} industries, {len(data['plan_tiers'])} plan tiers, {len(data['risk_categories'])} risk categories, {len(data['value_tiers'])} value tiers")
@@ -41,7 +46,7 @@ def test_filter_options():
 
 def test_executive_kpis():
     print("\n>>> 3. Testing GET /api/overview/kpis against Ground Truth ...")
-    resp = client.get("/api/overview/kpis")
+    resp = client.get("/api/overview/kpis", headers=_auth_headers())
     assert resp.status_code == 200
     kpis = resp.json()
     print("Executive KPIs:")
@@ -75,7 +80,7 @@ def test_executive_kpis():
 
 def test_executive_summary_charts_and_p1():
     print("\n>>> 4. Testing GET /api/overview/summary ...")
-    resp = client.get("/api/overview/summary")
+    resp = client.get("/api/overview/summary", headers=_auth_headers())
     assert resp.status_code == 200
     data = resp.json()
 
@@ -127,7 +132,7 @@ def test_executive_summary_charts_and_p1():
 
 def test_filtered_slice():
     print("\n>>> 5. Testing Dynamic Filtering: GET /api/overview/summary?industry=retail&plan_tier=business ...")
-    resp = client.get("/api/overview/summary?industry=retail&plan_tier=business")
+    resp = client.get("/api/overview/summary?industry=retail&plan_tier=business", headers=_auth_headers())
     assert resp.status_code == 200
     data = resp.json()
     k = data["kpis"]

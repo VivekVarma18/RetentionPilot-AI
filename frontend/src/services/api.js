@@ -1,4 +1,10 @@
-const API_BASE_URL = 'http://127.0.0.1:8000';
+const rawEnvApiBase = import.meta.env.VITE_API_BASE_URL;
+const API_BASE_URL = (rawEnvApiBase !== undefined ? String(rawEnvApiBase) : '').trim().replace(/\/+$/, '');
+
+function buildApiUrl(endpoint) {
+  const path = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  return new URL(`${API_BASE_URL}${path}`, window.location.origin);
+}
 
 /** Retrieve stored JWT token */
 function getToken() {
@@ -14,7 +20,7 @@ function buildHeaders(extra = {}) {
 }
 
 async function fetchJson(endpoint, params = {}, method = 'GET', body = null) {
-  const url = new URL(`${API_BASE_URL}${endpoint}`);
+  const url = buildApiUrl(endpoint);
   if (method === 'GET') {
     Object.keys(params).forEach(key => {
       if (params[key] !== undefined && params[key] !== null && params[key] !== 'All' && params[key] !== '') {
@@ -167,7 +173,7 @@ export const api = {
   getValueCustomerDetail: (organizationId, params = {}) => fetchJson(`/api/value/customers/${organizationId}`, params),
   getValueMethodology: () => fetchJson('/api/value/methodology'),
   exportValueCustomersCsv: async (params = {}) => {
-    const url = new URL(`${API_BASE_URL}/api/value/export`);
+    const url = buildApiUrl('/api/value/export');
     Object.keys(params).forEach(key => {
       if (params[key] !== undefined && params[key] !== null && params[key] !== 'All' && params[key] !== '') {
         url.searchParams.append(key, params[key]);
@@ -242,6 +248,24 @@ export const api = {
   getModelKPIs: () => fetchJson('/api/model/kpis'),
   getModelConfusionMatrix: () => fetchJson('/api/model/confusion-matrix'),
   getModelFeatures: () => fetchJson('/api/model/features'),
+  fetchModelShapImageUrl: async (imageNameOrPath) => {
+    const filename = String(imageNameOrPath || '').split('/').pop();
+    const res = await fetch(buildApiUrl(`/api/model/shap/${encodeURIComponent(filename)}`).toString(), {
+      method: 'GET',
+      headers: buildHeaders({ Accept: 'image/png' }),
+    });
+    if (res.status === 401) {
+      localStorage.removeItem('rp_token');
+      localStorage.removeItem('rp_user');
+      window.location.href = '/';
+      throw new Error('Session expired. Please log in again.');
+    }
+    if (!res.ok) {
+      throw new Error(`Failed to load SHAP plot (${res.status})`);
+    }
+    const blob = await res.blob();
+    return window.URL.createObjectURL(blob);
+  },
 };
 
 export default api;
