@@ -1,6 +1,12 @@
+from contextlib import asynccontextmanager
+import logging
+import os
+import uuid
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-import logging
+from fastapi.responses import JSONResponse
+
 from app.auth import validate_security_configuration
 from app.config import GROUND_TRUTH, get_cors_allow_origins, is_production
 from app.database import get_db
@@ -25,6 +31,32 @@ logging.basicConfig(
 logger = logging.getLogger("backend.main")
 
 
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    """
+    FastAPI lifespan handler (replaces deprecated on_event startup/shutdown):
+    - Enforces production JWT secret, CORS, and single-worker invariants
+    - Bootstraps admin access cleanly in production without deleting users
+    - Preloads read-only analytical cohort & Gradient Boosting pipeline
+    - Logs clean shutdown on server termination
+    """
+    validate_security_configuration()
+    if is_production():
+        ensure_default_users_seeded()
+    logger.info("Initializing Read-Only Data Repository & Model Pipeline...")
+    db = get_db()
+    df = db.get_cohort()
+    logger.info(
+        "Cohort loaded: %d customers. Ground truth check: %s",
+        len(df),
+        len(df) == GROUND_TRUTH["total_customers"],
+    )
+    try:
+        yield
+    finally:
+        logger.info("Shutting down RetentionPilot AI API cleanly...")
+
+
 def create_app() -> FastAPI:
     """
     Application factory for RetentionPilot AI.
@@ -32,16 +64,19 @@ def create_app() -> FastAPI:
     - Disables /docs, /redoc, and /openapi.json (AUD-08)
     - Configures explicit CORS origins without wildcards (AUD-05)
     - Attaches HTTP security headers & CSP (AUD-09)
-    - Validates JWT secret, CORS, and single-worker DuckDB constraints on startup
+    - Registers FastAPI lifespan & sanitized global exception handler (AUD-11)
     """
     prod_mode = is_production()
+    enable_docs_env = os.environ.get("ENABLE_API_DOCS", "").strip().lower()
+    docs_enabled = (enable_docs_env == "true") if prod_mode else (enable_docs_env != "false")
     application = FastAPI(
         title="RetentionPilot AI — Customer Churn & CLV Intelligence API",
         description="Explainable AI & Machine Learning Retention Platform for SaaS",
         version="2.0.0",
-        docs_url=None if prod_mode else "/docs",
-        redoc_url=None if prod_mode else "/redoc",
-        openapi_url=None if prod_mode else "/openapi.json",
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+        lifespan=lifespan,
     )
 
     allowed_origins = get_cors_allow_origins()
@@ -59,6 +94,26 @@ def create_app() -> FastAPI:
         for header_name, header_val in build_security_headers(request.url.path, is_production()).items():
             response.headers.setdefault(header_name, header_val)
         return response
+
+    @application.exception_handler(Exception)
+    async def global_exception_handler(request: Request, exc: Exception):
+        error_id = uuid.uuid4().hex[:12]
+        logger.exception(
+            "Unhandled internal exception [error_id=%s] on %s %s",
+            error_id,
+            request.method,
+            request.url.path,
+        )
+        message = (
+            "An unexpected internal server error occurred. Please contact your administrator."
+            if is_production()
+            else f"An internal server error occurred (reference: {error_id}). See server logs for details."
+        )
+        return JSONResponse(
+            status_code=500,
+            content={"detail": message, "error_id": error_id},
+            headers=build_security_headers(request.url.path, is_production()),
+        )
 
     # Security Note: Do NOT mount DATA_DIR (customer_churn_clv/) via StaticFiles, as that would
     # publicly expose CSV datasets, Parquet files, DuckDB tables, and serialized model pickles.
@@ -78,20 +133,6 @@ def create_app() -> FastAPI:
     application.include_router(churn.router)
     application.include_router(risk.router)
     application.include_router(model.router)
-
-    @application.on_event("startup")
-    def startup_event():
-        validate_security_configuration()
-        if is_production():
-            ensure_default_users_seeded()
-        logger.info("Initializing Read-Only Data Repository & Model Pipeline...")
-        db = get_db()
-        df = db.get_cohort()
-        logger.info(
-            "Cohort loaded: %d customers. Ground truth check: %s",
-            len(df),
-            len(df) == GROUND_TRUTH["total_customers"],
-        )
 
     @application.get("/health", tags=["System"])
     @application.get("/api/health", tags=["System"])

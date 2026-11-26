@@ -3,8 +3,8 @@
  * Shows branding, snapshot info, backend status, and authenticated user profile.
  */
 import React, { useState, useRef, useEffect } from 'react';
-import { Calendar, Users, TrendingDown, ChevronDown, LogOut, User, Shield } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { Calendar, Users, TrendingDown, ChevronDown, LogOut, Shield } from 'lucide-react';
+import { useAuth } from '../../context/useAuth';
 
 export default function Header({ backendConnected = true, cohortCount = 1918 }) {
   const { user, logout, isAdmin } = useAuth();

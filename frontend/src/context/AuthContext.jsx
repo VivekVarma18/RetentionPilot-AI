@@ -2,10 +2,9 @@
  * AuthContext — provides authentication state and helpers
  * across the entire RetentionPilot AI application.
  */
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import api from '../services/api';
-
-const AuthContext = createContext(null);
+import { AuthContext } from './useAuth';
 
 const STORAGE_TOKEN = 'rp_token';
 const STORAGE_USER  = 'rp_user';
@@ -43,8 +42,8 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     try { await api.logout(); } catch { /* ignore */ }
-    localStorage.removeItem(STORAGE_TOKEN);
-    localStorage.removeItem(STORAGE_USER);
+    localStorage.removeItem('rp_token');
+    localStorage.removeItem('rp_user');
     setToken(null);
     setUser(null);
   }, []);
@@ -70,11 +69,3 @@ export function AuthProvider({ children }) {
     </AuthContext.Provider>
   );
 }
-
-export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');
-  return ctx;
-}
-
-export default AuthContext;

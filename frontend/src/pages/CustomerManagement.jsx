@@ -158,7 +158,11 @@ export default function CustomerManagement({ filterOptions: globalFilterOptions,
   }, [filters, debouncedSearch, sortBy, sortOrder, page, pageSize]);
 
   useEffect(() => {
-    fetchCustomers();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) fetchCustomers();
+    });
+    return () => { active = false; };
   }, [fetchCustomers]);
 
   const loadCustomerProfile = useCallback(async (orgId) => {

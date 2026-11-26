@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 
 import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 function RoleBadge({ role }) {
   return role === 'admin' ? (
@@ -151,7 +151,11 @@ export default function UserManagement() {
   }, [isAdmin, debouncedSearch, roleFilter, statusFilter, sortBy, sortOrder, page, roleMatrix]);
 
   useEffect(() => {
-    loadUsers();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadUsers();
+    });
+    return () => { active = false; };
   }, [loadUsers]);
 
   const openUserDetail = async (userId) => {

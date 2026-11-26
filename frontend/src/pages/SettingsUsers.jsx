@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 
 import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 export default function SettingsUsers() {
   const { user, isAdmin, refreshSession } = useAuth();
@@ -61,7 +61,11 @@ export default function SettingsUsers() {
   }, []);
 
   useEffect(() => {
-    loadSettingsHub();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadSettingsHub();
+    });
+    return () => { active = false; };
   }, [loadSettingsHub]);
 
   const loadAuditLogs = useCallback(async () => {
@@ -80,7 +84,11 @@ export default function SettingsUsers() {
   }, [isAdmin, activeSection, auditActionFilter, auditActorFilter, auditPage]);
 
   useEffect(() => {
-    loadAuditLogs();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadAuditLogs();
+    });
+    return () => { active = false; };
   }, [loadAuditLogs]);
 
   const handleSaveProfile = async (e) => {

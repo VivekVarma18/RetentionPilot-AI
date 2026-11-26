@@ -53,33 +53,38 @@ export default function CreateTaskModal({
 
   // Sync draft / defaults when opened
   useEffect(() => {
-    if (!open) return;
-    setError(null);
+    if (!open) return undefined;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setError(null);
 
-    if (initialDraft) {
-      setSourceType(initialDraft.source_type || 'baseline');
-      setSelectedCustomer(initialDraft);
-      setTitle(
-        initialDraft.title ||
-          `Retention outreach for Org #${initialDraft.organization_id}`
-      );
-      setDescription(initialDraft.description || '');
-      setTaskType(initialDraft.task_type || 'Follow-up Call');
-      setPriority(initialDraft.priority || 'High');
-    } else {
-      setSourceType('baseline');
-      setSelectedCustomer(null);
-      setCustomerSearch('');
-      setTitle('');
-      setDescription('');
-      setTaskType('Follow-up Call');
-      setPriority('High');
-    }
-    setDueDate(defaultDueDate());
-    if (assignees.length > 0) {
-      const mgr = assignees.find((a) => a.role === 'retention_manager') || assignees[0];
-      setAssignedTo(mgr.username);
-    }
+      if (initialDraft) {
+        setSourceType(initialDraft.source_type || 'baseline');
+        setSelectedCustomer(initialDraft);
+        setTitle(
+          initialDraft.title ||
+            `Retention outreach for Org #${initialDraft.organization_id}`
+        );
+        setDescription(initialDraft.description || '');
+        setTaskType(initialDraft.task_type || 'Follow-up Call');
+        setPriority(initialDraft.priority || 'High');
+      } else {
+        setSourceType('baseline');
+        setSelectedCustomer(null);
+        setCustomerSearch('');
+        setTitle('');
+        setDescription('');
+        setTaskType('Follow-up Call');
+        setPriority('High');
+      }
+      setDueDate(defaultDueDate());
+      if (assignees.length > 0) {
+        const mgr = assignees.find((a) => a.role === 'retention_manager') || assignees[0];
+        setAssignedTo(mgr.username);
+      }
+    });
+    return () => { active = false; };
   }, [open, initialDraft, assignees]);
 
   // Customer lookup when modal is open and customer is not locked via initialDraft

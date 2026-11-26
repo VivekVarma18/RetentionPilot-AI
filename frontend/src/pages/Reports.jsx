@@ -124,7 +124,11 @@ export default function Reports() {
   }, [reportType, buildActivePayload]);
 
   useEffect(() => {
-    fetchReport();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) fetchReport();
+    });
+    return () => { active = false; };
   }, [fetchReport]);
 
   const handleExport = async (mode) => {

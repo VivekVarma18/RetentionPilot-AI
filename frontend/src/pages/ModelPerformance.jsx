@@ -161,7 +161,13 @@ export default function ModelPerformance() {
     }
   }, []);
 
-  useEffect(() => { fetchModelData(); }, [fetchModelData]);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) fetchModelData();
+    });
+    return () => { active = false; };
+  }, [fetchModelData]);
 
   useEffect(() => {
     return () => {

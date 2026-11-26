@@ -80,13 +80,17 @@ export default function TaskDetailDrawer({
   const [intError, setIntError] = useState(null);
 
   useEffect(() => {
-    if (detail?.task) {
+    if (!detail?.task) return undefined;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
       setNextStatus(detail.task.status);
       setOutcomeInput(detail.task.outcome || '');
       setNextAssignee(detail.task.assigned_to);
       setStatusError(null);
       setIntError(null);
-    }
+    });
+    return () => { active = false; };
   }, [detail]);
 
   useEffect(() => {

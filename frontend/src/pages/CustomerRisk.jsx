@@ -3,28 +3,17 @@ import {
   Users, 
   AlertTriangle, 
   TrendingUp, 
-  ShieldAlert, 
   DollarSign, 
   Percent, 
   Search, 
   ArrowUpDown, 
-  ArrowUp, 
-  ArrowDown, 
   ChevronLeft, 
   ChevronRight, 
   Filter, 
   RotateCcw,
   Sparkles,
   ShieldCheck,
-  Building,
-  Briefcase,
-  Layers,
-  HelpCircle,
-  FileText,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  ChevronDown
+  FileText
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -123,7 +112,7 @@ export default function CustomerRisk({ filterOptions }) {
 
   const [riskData, setRiskData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [_error, setError] = useState(null);
 
   // Table State
   const [searchTerm, setSearchTerm] = useState('');
@@ -149,7 +138,11 @@ export default function CustomerRisk({ filterOptions }) {
   }, [filters]);
 
   useEffect(() => {
-    fetchRiskData();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) fetchRiskData();
+    });
+    return () => { active = false; };
   }, [fetchRiskData]);
 
   // Handle Filter Changes

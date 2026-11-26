@@ -112,7 +112,11 @@ export default function DataImport() {
   }, []);
 
   useEffect(() => {
-    loadHistory();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadHistory();
+    });
+    return () => { active = false; };
   }, [loadHistory]);
 
   const handleFileCandidate = (file) => {

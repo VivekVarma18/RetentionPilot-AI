@@ -106,11 +106,15 @@ export default function RetentionActionCenter({ initialTaskDraft, onConsumeDraft
 
   // Open Create Task modal cleanly if navigated from Customer Management / Churn Prediction
   useEffect(() => {
-    if (initialTaskDraft) {
+    if (!initialTaskDraft) return undefined;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
       setModalDraft(initialTaskDraft);
       setCreateOpen(true);
       onConsumeDraft?.();
-    }
+    });
+    return () => { active = false; };
   }, [initialTaskDraft, onConsumeDraft]);
 
   useEffect(() => {
@@ -162,11 +166,19 @@ export default function RetentionActionCenter({ initialTaskDraft, onConsumeDraft
   }, [debouncedSearch, filters, sortBy, sortOrder, page, pageSize]);
 
   useEffect(() => {
-    loadAssigneesAndMetrics();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadAssigneesAndMetrics();
+    });
+    return () => { active = false; };
   }, [loadAssigneesAndMetrics]);
 
   useEffect(() => {
-    loadTasks();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadTasks();
+    });
+    return () => { active = false; };
   }, [loadTasks]);
 
   const loadTaskDetail = useCallback(async (taskId) => {

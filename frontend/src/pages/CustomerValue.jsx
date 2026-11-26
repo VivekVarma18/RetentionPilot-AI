@@ -158,7 +158,11 @@ export default function CustomerValue({ onCreateTask }) {
   }, [sourceType, batchId, filters, debouncedSearch, sortBy, sortOrder, page, pageSize, methodology]);
 
   useEffect(() => {
-    loadData();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadData();
+    });
+    return () => { active = false; };
   }, [loadData]);
 
   const openCustomerProfile = async (row) => {

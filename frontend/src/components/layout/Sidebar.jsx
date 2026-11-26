@@ -1,7 +1,6 @@
 /**
  * Sidebar navigation for RetentionPilot AI.
- * Two sections: WORKSPACE (10 items) + ADMINISTRATION (1 item).
- * Existing pages remain fully functional; new modules show placeholder pages.
+ * Two sections: WORKSPACE (10 items) + ADMINISTRATION (2 items).
  */
 import React, { useState } from 'react';
 import {
@@ -9,29 +8,29 @@ import {
   ShieldAlert, Target, DollarSign, BrainCircuit, FileBarChart2,
   Settings, UserCog, ChevronRight, Database, Layers, Menu, X
 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 
-export const NAV_SECTIONS = [
+const NAV_SECTIONS = [
   {
     label: 'Workspace',
     items: [
-      { id: 'overview',   label: 'Executive Overview',      icon: LayoutDashboard, badge: 'Live' },
-      { id: 'customers',  label: 'Customer Management',     icon: Users,           badge: 'Live' },
-      { id: 'import',     label: 'Data Import',             icon: Upload,          badge: 'Live' },
-      { id: 'predict',    label: 'Churn Prediction',        icon: Zap,             badge: 'Live' },
-      { id: 'churn',      label: 'Churn Analysis',          icon: TrendingDown,    badge: 'Live' },
-      { id: 'retention',  label: 'Customer Risk & Retention', icon: ShieldAlert,   badge: 'Live' },
-      { id: 'actions',    label: 'Retention Action Center', icon: Target,          badge: 'Live' },
-      { id: 'value',      label: 'Customer Value & CLV',    icon: DollarSign,      badge: 'Live' },
-      { id: 'model',      label: 'Model Performance & XAI', icon: BrainCircuit,    badge: 'Live' },
-      { id: 'reports',    label: 'Reports & Analytics',     icon: FileBarChart2,   badge: 'Live' },
+      { id: 'overview',   label: 'Executive Overview',        icon: LayoutDashboard, badge: 'Live' },
+      { id: 'customers',  label: 'Customer Management',       icon: Users,           badge: 'Live' },
+      { id: 'import',     label: 'Data Import',               icon: Upload,          badge: 'Live' },
+      { id: 'predict',    label: 'Churn Prediction',          icon: Zap,             badge: 'Live' },
+      { id: 'churn',      label: 'Churn Analysis',            icon: TrendingDown,    badge: 'Live' },
+      { id: 'retention',  label: 'Customer Risk & Retention', icon: ShieldAlert,     badge: 'Live' },
+      { id: 'actions',    label: 'Retention Action Center',   icon: Target,          badge: 'Live' },
+      { id: 'value',      label: 'Customer Value & CLV',      icon: DollarSign,      badge: 'Live' },
+      { id: 'model',      label: 'Model Performance & XAI',   icon: BrainCircuit,    badge: 'Live' },
+      { id: 'reports',    label: 'Reports & Analytics',       icon: FileBarChart2,   badge: 'Live' },
     ],
   },
   {
     label: 'Administration',
     items: [
-      { id: 'users',      label: 'User Management',         icon: UserCog,         badge: 'Live', adminOnly: true },
-      { id: 'settings',   label: 'Settings',                icon: Settings,        badge: 'Live' },
+      { id: 'users',      label: 'User Management',           icon: UserCog,         badge: 'Live', adminOnly: true },
+      { id: 'settings',   label: 'Settings',                  icon: Settings,        badge: 'Live' },
     ],
   },
 ];
@@ -42,11 +41,8 @@ const badgeColors  = {
   Soon: 'bg-slate-100 text-slate-500',
 };
 
-export default function Sidebar({ activeTab, onSelectTab }) {
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const { isAdmin } = useAuth();
-
-  const NavContent = () => (
+function SidebarNavContent({ activeTab, onSelectTab, isAdmin, onCloseMobile }) {
+  return (
     <div className="flex flex-col h-full">
       {/* Brand (mobile only shows in drawer) */}
       <div className="lg:hidden px-4 py-4 border-b border-slate-200 flex items-center justify-between">
@@ -56,7 +52,7 @@ export default function Sidebar({ activeTab, onSelectTab }) {
           </div>
           <span className="font-bold text-slate-900 text-sm">RetentionPilot AI</span>
         </div>
-        <button onClick={() => setMobileOpen(false)} className="text-slate-400 hover:text-slate-600">
+        <button onClick={onCloseMobile} className="text-slate-400 hover:text-slate-600">
           <X size={20} />
         </button>
       </div>
@@ -77,7 +73,7 @@ export default function Sidebar({ activeTab, onSelectTab }) {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => { onSelectTab(item.id); setMobileOpen(false); }}
+                    onClick={() => { onSelectTab(item.id); onCloseMobile(); }}
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium transition-all ${
                       isActive
                         ? 'bg-blue-50 text-blue-800 font-semibold border-l-4 border-blue-600 shadow-xs'
@@ -135,6 +131,12 @@ export default function Sidebar({ activeTab, onSelectTab }) {
       </div>
     </div>
   );
+}
+
+export default function Sidebar({ activeTab, onSelectTab }) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const { isAdmin } = useAuth();
+  const closeMobile = () => setMobileOpen(false);
 
   return (
     <>
@@ -151,7 +153,7 @@ export default function Sidebar({ activeTab, onSelectTab }) {
       {mobileOpen && (
         <div
           className="lg:hidden fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
-          onClick={() => setMobileOpen(false)}
+          onClick={closeMobile}
         />
       )}
 
@@ -159,12 +161,22 @@ export default function Sidebar({ activeTab, onSelectTab }) {
       <aside className={`lg:hidden fixed top-0 left-0 z-50 h-full w-72 bg-white shadow-2xl transition-transform duration-300 ${
         mobileOpen ? 'translate-x-0' : '-translate-x-full'
       }`}>
-        <NavContent />
+        <SidebarNavContent
+          activeTab={activeTab}
+          onSelectTab={onSelectTab}
+          isAdmin={isAdmin}
+          onCloseMobile={closeMobile}
+        />
       </aside>
 
       {/* Desktop sidebar */}
       <aside className="hidden lg:flex flex-col w-64 bg-white border-r border-slate-200 shrink-0 h-full min-h-[calc(100vh-65px)]">
-        <NavContent />
+        <SidebarNavContent
+          activeTab={activeTab}
+          onSelectTab={onSelectTab}
+          isAdmin={isAdmin}
+          onCloseMobile={closeMobile}
+        />
       </aside>
     </>
   );

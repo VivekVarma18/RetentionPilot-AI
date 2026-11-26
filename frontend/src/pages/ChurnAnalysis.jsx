@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { 
-  Users, 
   TrendingDown, 
   CheckCircle2, 
   AlertTriangle, 
@@ -13,12 +12,8 @@ import {
   ChevronRight, 
   AlertCircle, 
   Sparkles, 
-  ShieldCheck, 
   Filter, 
-  RotateCcw,
-  Building,
-  Briefcase,
-  Layers
+  RotateCcw
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -38,7 +33,7 @@ import api from '../services/api';
 /**
  * Custom Tooltip for Breakdown Charts
  */
-function BreakdownTooltip({ active, payload, label }) {
+function BreakdownTooltip({ active, payload }) {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
     return (
@@ -97,7 +92,11 @@ export default function ChurnAnalysis({ filterOptions }) {
   }, [filters]);
 
   useEffect(() => {
-    fetchChurn();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) fetchChurn();
+    });
+    return () => { active = false; };
   }, [fetchChurn]);
 
   const handleFilterChange = (key, value) => {
@@ -115,7 +114,6 @@ export default function ChurnAnalysis({ filterOptions }) {
 
   const kpis = churnData?.kpis;
   const rawCustomers = churnData?.customers;
-  const insights = churnData?.insights;
 
   // Filter & sort investigation customers
   const filteredAndSortedCustomers = useMemo(() => {
