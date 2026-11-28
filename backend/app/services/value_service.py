@@ -81,6 +81,20 @@ def _sanitize_csv_cell(val: Any) -> Any:
     return val
 
 
+def _normalize_risk_tier(val: Any) -> Optional[str]:
+    """Normalizes both 'High Risk'/'High', 'Medium Risk'/'Medium', and 'Low Risk'/'Low' to canonical risk tier."""
+    if val is None or (isinstance(val, float) and math.isnan(val)):
+        return None
+    s = str(val).strip().lower()
+    if s in ("high", "high risk"):
+        return "High"
+    if s in ("medium", "medium risk"):
+        return "Medium"
+    if s in ("low", "low risk"):
+        return "Low"
+    return str(val).strip() or None
+
+
 class ValueService:
     @staticmethod
     def _load_source_dataframe(
@@ -195,7 +209,7 @@ class ValueService:
             v_tier = classify_value_tier_canonical(hist_float) or "Low"
 
             p_churn = float(prob) if prob is not None else None
-            r_cat = str(risk_cat) if risk_cat else None
+            r_cat = _normalize_risk_tier(risk_cat)
             if r_cat == "High" and v_tier == "High":
                 prio = "Priority 1 - High Risk, High Value"
             elif r_cat == "High" or v_tier == "High":

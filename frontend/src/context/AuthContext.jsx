@@ -30,9 +30,14 @@ export function AuthProvider({ children }) {
       setUser(profile);
       return { ok: true };
     } catch (err) {
-      const msg = err.message?.includes('401') || err.message?.includes('Incorrect')
-        ? 'Invalid username or password.'
-        : 'Could not connect to backend. Ensure the FastAPI server is running.';
+      let msg;
+      if (err.status === 401 || err.message?.includes('401') || err.message?.includes('Incorrect')) {
+        msg = 'Invalid username or password.';
+      } else if (err.status === 429 || err.status === 403 || (err.status && err.status >= 400)) {
+        msg = err.message || `Authentication request failed (${err.status}).`;
+      } else {
+        msg = 'Could not connect to backend. Ensure the FastAPI server is running.';
+      }
       setError(msg);
       return { ok: false, error: msg };
     } finally {

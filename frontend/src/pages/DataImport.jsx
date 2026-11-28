@@ -16,12 +16,13 @@ import {
   FileWarning,
   Info,
   Sparkles,
+  Download,
 } from 'lucide-react';
 import KPICard from '../components/common/KPICard';
 import ImportBatchModal from '../components/imports/ImportBatchModal';
 import api from '../services/api';
 
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const DEFAULT_MAX_MB = 10;
 
 const PALETTE = {
   navy: '#0F172A',
@@ -95,8 +96,11 @@ export default function DataImport() {
   const [batchDetailLoading, setBatchDetailLoading] = useState(false);
   const [batchDetailError, setBatchDetailError] = useState(null);
 
-  // Schema help toggle
+  // Schema help toggle & live config
   const [showSchemaGuide, setShowSchemaGuide] = useState(false);
+  const [maxImportMb, setMaxImportMb] = useState(DEFAULT_MAX_MB);
+  const [templateSchema, setTemplateSchema] = useState(null);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
@@ -114,10 +118,34 @@ export default function DataImport() {
   useEffect(() => {
     let active = true;
     Promise.resolve().then(() => {
-      if (active) loadHistory();
+      if (!active) return;
+      loadHistory();
+      api.getSettings()
+        .then((res) => {
+          const mb = Number(res?.settings?.max_import_file_mb);
+          if (active && Number.isFinite(mb) && mb >= 1 && mb <= 10) setMaxImportMb(mb);
+        })
+        .catch(() => {});
+      api.getImportTemplateSchema()
+        .then((res) => {
+          if (active && res?.columns) setTemplateSchema(res.columns);
+        })
+        .catch(() => {});
     });
     return () => { active = false; };
   }, [loadHistory]);
+
+  const handleDownloadTemplate = async () => {
+    setDownloadingTemplate(true);
+    setUploadError(null);
+    try {
+      await api.downloadImportTemplateCsv();
+    } catch (err) {
+      setUploadError(err.message || 'Failed to download ML CSV template.');
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
 
   const handleFileCandidate = (file) => {
     setUploadError(null);
@@ -139,9 +167,10 @@ export default function DataImport() {
       return;
     }
 
-    if (file.size > MAX_FILE_BYTES) {
+    const maxBytes = maxImportMb * 1024 * 1024;
+    if (file.size > maxBytes) {
       setSelectedFile(null);
-      setUploadError(`File "${file.name}" (${formatBytes(file.size)}) exceeds the 10 MB maximum limit.`);
+      setUploadError(`File "${file.name}" (${formatBytes(file.size)}) exceeds the ${maxImportMb} MB maximum limit.`);
       return;
     }
 
@@ -241,22 +270,33 @@ export default function DataImport() {
             </div>
             <div>
               <h2 className="text-sm font-bold text-slate-900">1. Upload Customer CSV</h2>
-              <p className="text-xs text-slate-500">Accepted format: .csv · Maximum size: 10 MB · UTF-8 encoded</p>
+              <p className="text-xs text-slate-500">Accepted format: .csv · Maximum size: {maxImportMb} MB · UTF-8 encoded</p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowSchemaGuide((v) => !v)}
-            className="text-xs font-semibold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1 self-start sm:self-center"
-          >
-            <Info size={14} />
-            <span>{showSchemaGuide ? 'Hide Expected Schema' : 'View Expected Schema'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-3 self-start sm:self-center">
+            <button
+              type="button"
+              onClick={handleDownloadTemplate}
+              disabled={downloadingTemplate}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold transition-colors disabled:opacity-60"
+            >
+              {downloadingTemplate ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+              <span>Download 25-Feature ML Template (.csv)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSchemaGuide((v) => !v)}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1"
+            >
+              <Info size={14} />
+              <span>{showSchemaGuide ? 'Hide Expected Schema' : 'View Expected Schema'}</span>
+            </button>
+          </div>
         </div>
 
         {showSchemaGuide && (
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-2.5">
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-3">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
                 <p className="font-bold text-slate-800 uppercase text-[10px] tracking-wider mb-1">Required Column</p>
@@ -278,6 +318,21 @@ export default function DataImport() {
                 </p>
               </div>
             </div>
+            {templateSchema && (
+              <div className="border-t border-slate-200 pt-3">
+                <p className="font-bold text-slate-800 uppercase text-[10px] tracking-wider mb-2">
+                  Exact 25-Feature ML Template Columns &amp; Expected Types ({templateSchema.length} Columns Total)
+                </p>
+                <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                  {templateSchema.map((c) => (
+                    <div key={c.column} className="bg-white border border-slate-200 rounded px-2.5 py-1.5 flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-semibold text-slate-800 truncate">{c.column}</span>
+                      <span className="text-[10px] font-medium text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded whitespace-nowrap">{c.data_type}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -315,7 +370,7 @@ export default function DataImport() {
             Drag and drop your customer CSV file here
           </p>
           <p className="text-xs text-slate-500 mt-1 mb-4">
-            Or browse from your device (.csv up to 10 MB)
+            Or browse from your device (.csv up to {maxImportMb} MB)
           </p>
           <button
             type="button"

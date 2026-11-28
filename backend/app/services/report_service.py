@@ -44,6 +44,20 @@ def _clean_opt(val: Optional[str]) -> Optional[str]:
     return val.strip()
 
 
+def _normalize_risk_tier(val: Optional[str]) -> Optional[str]:
+    """Normalize prediction_results ('High Risk') and baseline ('High') labels to 'High' | 'Medium' | 'Low'."""
+    if not val:
+        return None
+    s = str(val).strip().lower()
+    if s in ("high", "high risk"):
+        return "High"
+    if s in ("medium", "medium risk"):
+        return "Medium"
+    if s in ("low", "low risk"):
+        return "Low"
+    return str(val).strip()
+
+
 def _sanitize_csv(val: Any) -> Any:
     if val is None or (isinstance(val, float) and pd.isna(val)):
         return ""
@@ -520,8 +534,9 @@ class ReportService:
                 clauses.append("LOWER(pr.plan_tier) = LOWER(?)")
                 params.append(plan)
             if risk:
-                clauses.append("LOWER(pr.risk_category) = LOWER(?)")
-                params.append(risk)
+                norm_r = _normalize_risk_tier(risk) or risk
+                clauses.append("REPLACE(LOWER(TRIM(pr.risk_category)), ' risk', '') = LOWER(?)")
+                params.append(norm_r)
 
             raw_rows = con.execute(
                 f"""
@@ -541,7 +556,8 @@ class ReportService:
             vt = classify_value_tier_canonical(x[7]) or "Unavailable"
             if val and vt.lower() != val.lower():
                 continue
-            filtered.append((*x, vt))
+            rc_norm = _normalize_risk_tier(x[6]) or str(x[6])
+            filtered.append((x[0], x[1], x[2], x[3], x[4], x[5], rc_norm, x[7], x[8], vt))
 
         total = len(filtered)
         hr = sum(1 for x in filtered if x[6] == "High")

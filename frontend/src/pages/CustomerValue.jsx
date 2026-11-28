@@ -75,13 +75,14 @@ function ValueBadge({ tier }) {
 
 function RiskBadge({ risk }) {
   if (!risk) return <span className="text-[11px] text-slate-400">Not scored</span>;
+  const tier = String(risk).trim().replace(/\s*risk$/i, '');
   const cls =
-    risk === 'High'
+    tier === 'High'
       ? 'bg-red-50 text-red-700 border-red-200'
-      : risk === 'Medium'
+      : tier === 'Medium'
         ? 'bg-amber-50 text-amber-700 border-amber-200'
         : 'bg-emerald-50 text-emerald-700 border-emerald-200';
-  return <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${cls}`}>{risk}</span>;
+  return <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${cls}`}>{tier}</span>;
 }
 
 export default function CustomerValue({ onCreateTask }) {

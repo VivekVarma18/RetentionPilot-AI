@@ -1131,6 +1131,66 @@ class ImportService:
         return selected
 
     @staticmethod
+    def _get_ordered_ml_features() -> List[str]:
+        """Returns exact 25 model features in fitted pipeline input order without altering model."""
+        model = get_db().get_model()
+        if model is not None and hasattr(model, "feature_names_in_"):
+            return [str(f) for f in list(model.feature_names_in_)]
+        return list(MODEL_FEATURES)
+
+    @classmethod
+    def get_ml_template_schema(cls) -> List[Dict[str, Any]]:
+        """Returns column specification and data types for the exact 25-feature ML import contract."""
+        features = cls._get_ordered_ml_features()
+        specs: List[Dict[str, Any]] = [
+            {
+                "column": "organization_id",
+                "role": "required_identifier",
+                "data_type": "integer (> 0)",
+                "required_for_ml": False,
+                "constraints": "Unique positive integer organization identifier",
+            }
+        ]
+        for col in features:
+            if col in MODEL_CATEGORICAL_FEATURES:
+                known = sorted(CATEGORICAL_KNOWN_VALUES.get(col, set()))
+                dtype = "string (categorical)"
+                constraint = f"Non-empty category ({', '.join(known)})" if known else "Non-empty category string"
+            elif col in BINARY_FLAG_COLS:
+                dtype = "integer (0 or 1)"
+                constraint = "Binary flag: 0 or 1"
+            elif col in RATIO_COLS:
+                dtype = "float (0.0 to 1.0)"
+                constraint = "Finite decimal ratio between 0.0 and 1.0"
+            elif col in NON_NEGATIVE_FLOAT_COLS:
+                dtype = "float (>= 0.0)"
+                constraint = "Finite non-negative numeric amount"
+            else:
+                dtype = "integer (>= 0)"
+                constraint = "Non-negative integer count/days"
+            specs.append(
+                {
+                    "column": col,
+                    "role": "ml_feature",
+                    "data_type": dtype,
+                    "required_for_ml": True,
+                    "constraints": constraint,
+                }
+            )
+        return specs
+
+    @classmethod
+    def build_ml_template_csv(cls) -> Tuple[str, str]:
+        """Generates a header-only UTF-8 CSV template matching organization_id + exact 25 ML features (zero fabricated rows)."""
+        cols = ["organization_id"] + cls._get_ordered_ml_features()
+        import csv as _csv
+
+        buf = io.StringIO()
+        writer = _csv.writer(buf, lineterminator="\n")
+        writer.writerow(cols)
+        return buf.getvalue(), "retentionpilot_ml_import_template.csv"
+
+    @staticmethod
     def _norm_str(val: Any, upper: bool = False) -> Optional[str]:
         if val is None:
             return None

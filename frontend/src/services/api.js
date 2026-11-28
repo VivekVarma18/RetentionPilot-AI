@@ -56,7 +56,9 @@ async function fetchJson(endpoint, params = {}, method = 'GET', body = null) {
         const parsed = JSON.parse(errText);
         if (parsed?.detail) detailMsg = parsed.detail;
       } catch { /* plain text fallback */ }
-      throw new Error(detailMsg);
+      const httpErr = new Error(detailMsg);
+      httpErr.status = res.status;
+      throw httpErr;
     }
 
     return await res.json();
@@ -110,6 +112,32 @@ export const api = {
     }),
   getImportHistory: () => fetchJson('/api/imports'),
   getImportBatchDetail: (batchId) => fetchJson(`/api/imports/${batchId}`),
+  getImportTemplateSchema: () => fetchJson('/api/imports/template/schema'),
+  downloadImportTemplateCsv: async () => {
+    const res = await fetch(buildApiUrl('/api/imports/template').toString(), {
+      method: 'GET',
+      headers: buildHeaders({ Accept: 'text/csv' }),
+    });
+    if (res.status === 401) {
+      localStorage.removeItem('rp_token');
+      localStorage.removeItem('rp_user');
+      window.location.href = '/';
+      throw new Error('Session expired. Please log in again.');
+    }
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text || `Template download failed (${res.status})`);
+    }
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'retentionpilot_ml_import_template.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
 
   // ── Churn Prediction Center (Phase 4) ─────────────────────────────────────
   getPredictionBatches: () => fetchJson('/api/predictions/batches'),

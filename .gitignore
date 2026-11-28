@@ -10,3 +10,4 @@ customer_churn_clv/.venv/
 backend/data/*.duckdb
 backend/data/*.duckdb.wal
 backend/data/*.duckdb.tmp
+backend/data/*.duckdb.bak*

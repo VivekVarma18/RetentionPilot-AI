@@ -112,7 +112,7 @@ export default function CustomerRisk({ filterOptions }) {
 
   const [riskData, setRiskData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [_error, setError] = useState(null);
+  const [error, setError] = useState(null);
 
   // Table State
   const [searchTerm, setSearchTerm] = useState('');
@@ -350,6 +350,22 @@ export default function CustomerRisk({ filterOptions }) {
           </div>
         </div>
       </div>
+
+      {error && (
+        <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-xs text-red-800 flex items-center justify-between gap-3" role="alert">
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={16} className="text-red-600 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchRiskData}
+            className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* 3. Section A: Customer Risk Overview (6 KPI Cards) */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">

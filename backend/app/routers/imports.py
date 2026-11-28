@@ -1,5 +1,6 @@
 """API Router for RetentionPilot AI Phase 3: Data Import Module."""
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import Response
 
 from app.config import MAX_IMPORT_FILE_BYTES
 from app.routers.auth import require_role
@@ -65,6 +66,33 @@ def list_import_history(
 ):
     """Lists all committed import batches and aggregate import audit totals."""
     return ImportService.list_history()
+
+
+@router.get("/template")
+def download_ml_import_template(
+    _current_user: User = Depends(require_role("admin", "retention_manager")),
+):
+    """Downloads a header-only CSV template containing organization_id + the exact 25 ML features."""
+    csv_text, filename = ImportService.build_ml_template_csv()
+    return Response(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/template/schema")
+def get_ml_import_template_schema(
+    _current_user: User = Depends(require_role("admin", "retention_manager")),
+):
+    """Returns expected column names and strict data types for ML-compatible CSV imports."""
+    cols = ImportService.get_ml_template_schema()
+    return {
+        "filename": "retentionpilot_ml_import_template.csv",
+        "required_identifier": "organization_id",
+        "ml_feature_count": sum(1 for c in cols if c["required_for_ml"]),
+        "columns": cols,
+    }
 
 
 @router.get("/{batch_id}", response_model=ImportBatchDetailResponse)
