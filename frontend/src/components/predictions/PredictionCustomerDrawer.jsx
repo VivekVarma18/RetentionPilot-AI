@@ -67,7 +67,8 @@ export default function PredictionCustomerDrawer({ record, onClose, onCreateTask
             <div>
               <h2 className="text-base font-bold">Organization #{record.organization_id}</h2>
               <p className="text-xs text-slate-400">
-                {[record.industry, record.plan_tier, record.country].filter(Boolean).join(' · ') || 'Imported Organization Record'}
+                {[record.industry, record.plan_tier, record.country].filter(Boolean).join(' · ') ||
+                  (record.source_type === 'canonical' ? 'Canonical 1,918 Cohort Record' : 'Imported Organization Record')}
               </p>
             </div>
           </div>
@@ -200,7 +201,10 @@ export default function PredictionCustomerDrawer({ record, onClose, onCreateTask
             <div className="bg-amber-50/80 border border-amber-200/80 rounded-lg p-3 flex items-start gap-2 text-xs text-amber-900">
               <AlertCircle size={15} className="text-amber-600 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                <strong>Historical Paid Revenue vs. Future CLV:</strong> This figure reflects historical paid invoices supplied in the import batch and is not predicted Customer Lifetime Value (CLV). Priority groups (P1/P2/P3) are not assigned to external imports.
+                <strong>Historical Paid Revenue vs. Future CLV:</strong> This figure reflects historical paid invoices and is not predicted Customer Lifetime Value (CLV).{' '}
+                {record.source_type === 'canonical'
+                  ? 'Predicted from customer_churn_features (customer_churn.duckdb).'
+                  : 'Priority groups (P1/P2/P3) are not assigned to external imports.'}
               </p>
             </div>
           </section>
@@ -211,25 +215,28 @@ export default function PredictionCustomerDrawer({ record, onClose, onCreateTask
               <Hash size={13} className="text-slate-400" />
               <span>Run Audit Reference</span>
             </div>
+            <div>Dataset Source: <span className="font-semibold text-slate-900">{record.source_type === 'canonical' ? 'Canonical Cohort (1,918)' : 'Imported Batch'}</span></div>
             <div>Prediction Run ID: <span className="font-mono text-slate-900">{record.run_id}</span></div>
-            <div>Import Batch ID: <span className="font-mono text-slate-900">{record.batch_id}</span></div>
+            <div>Batch / Source ID: <span className="font-mono text-slate-900">{record.batch_id}</span></div>
             <div>Prediction Timestamp: <span className="text-slate-900">{record.predicted_at}</span></div>
           </section>
         </div>
 
         <div className="px-6 py-3 bg-white border-t border-slate-200 flex items-center justify-between gap-3 text-xs text-slate-500 shrink-0">
-          <span>Stored batch prediction · Read-only view</span>
+          <span>
+            {record.source_type === 'canonical' ? 'Canonical cohort prediction · Read-only view' : 'Stored batch prediction · Read-only view'}
+          </span>
           <div className="flex items-center gap-2">
             {onCreateTask && (
               <button
                 type="button"
                 onClick={() => {
                   onClose();
+                  const isCanonical = record.source_type === 'canonical';
                   onCreateTask({
-                    source_type: 'imported',
+                    source_type: isCanonical ? 'baseline' : 'imported',
                     organization_id: record.organization_id,
-                    batch_id: record.batch_id,
-                    prediction_run_id: record.run_id,
+                    ...(isCanonical ? {} : { batch_id: record.batch_id, prediction_run_id: record.run_id }),
                     industry: record.industry,
                     plan_tier: record.plan_tier,
                     historical_paid_revenue_formatted: record.historical_paid_revenue_formatted,

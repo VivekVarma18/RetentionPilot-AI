@@ -161,6 +161,7 @@ class ValueService:
                             ORDER BY pr.predicted_at DESC
                         ) AS rn
                     FROM prediction_results pr
+                    WHERE COALESCE(pr.source_type, 'imported') = 'imported'
                 )
                 SELECT
                     ic.batch_id,

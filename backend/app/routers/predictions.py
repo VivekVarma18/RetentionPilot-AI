@@ -5,6 +5,7 @@ from fastapi.responses import Response
 
 from app.routers.auth import require_role
 from app.schemas.predictions import (
+    CanonicalRunRequest,
     PredictionBatchListResponse,
     PredictionCompatibilityResponse,
     PredictionHistoryResponse,
@@ -49,6 +50,33 @@ def execute_batch_prediction(
     gradient_boosting_initial.pkl pipeline and persists results in imports.duckdb.
     """
     return PredictionService.run_prediction(
+        req=payload,
+        executed_by=current_user.username,
+    )
+
+
+@router.post("/canonical/validate", response_model=PredictionCompatibilityResponse)
+def validate_canonical_cohort_for_prediction(
+    _current_user: User = Depends(require_role("admin", "retention_manager")),
+):
+    """
+    Independently verifies all 1,918 organizations in customer_churn_features
+    (customer_churn.duckdb) against gradient_boosting_initial.pkl's 25-feature contract.
+    """
+    return PredictionService.validate_canonical_cohort()
+
+
+@router.post("/canonical/run", response_model=PredictionRunSummary)
+def execute_canonical_cohort_prediction(
+    payload: CanonicalRunRequest,
+    current_user: User = Depends(require_role("admin", "retention_manager")),
+):
+    """
+    Executes full-cohort (1,918 organizations) churn probability scoring from
+    customer_churn_features using gradient_boosting_initial.pkl, persisting results
+    in imports.duckdb with source_type='canonical'.
+    """
+    return PredictionService.run_canonical_prediction(
         req=payload,
         executed_by=current_user.username,
     )

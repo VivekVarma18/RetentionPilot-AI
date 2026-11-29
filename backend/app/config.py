@@ -34,6 +34,22 @@ def get_import_db_path() -> Path:
 
 IMPORT_DB_PATH = get_import_db_path()
 MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
+STAGED_VALIDATION_DEFAULT_TTL_HOURS = 24
+
+
+def get_staged_validation_ttl_hours(default_hours: float | None = None) -> float:
+    """Returns configured staged validation TTL in hours (env STAGED_VALIDATION_TTL_HOURS overrides default)."""
+    raw = os.environ.get("STAGED_VALIDATION_TTL_HOURS", "").strip()
+    if raw:
+        try:
+            val = float(raw)
+            if val > 0:
+                return val
+        except ValueError:
+            pass
+    if default_hours is not None and default_hours > 0:
+        return float(default_hours)
+    return float(STAGED_VALIDATION_DEFAULT_TTL_HOURS)
 
 # CORS Origins Configuration (AUD-05)
 DEFAULT_DEV_CORS_ORIGINS: List[str] = [

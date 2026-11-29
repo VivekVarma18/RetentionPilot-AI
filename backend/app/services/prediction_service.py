@@ -15,14 +15,16 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+import numpy as np
 import pandas as pd
 from fastapi import HTTPException, status
 
-from app.config import PALETTE
+from app.config import DUCKDB_PATH, GROUND_TRUTH, PALETTE
 from app.database import get_db
 from app.import_storage import ImportStorage, get_import_storage
 from app.schemas.predictions import (
     BatchPredictionSummary,
+    CanonicalRunRequest,
     CompatibilityIssue,
     PredictionBatchItem,
     PredictionBatchListResponse,
@@ -41,12 +43,21 @@ from app.schemas.predictions import (
 from app.services.import_service import ALL_KNOWN_COLUMNS, MODEL_FEATURES
 
 MODEL_ARTIFACT_NAME = "gradient_boosting_initial.pkl"
+CANONICAL_BATCH_ID = "CANONICAL-COHORT-1918"
+CANONICAL_SOURCE_FILENAME = "customer_churn.duckdb :: customer_churn_features"
+CANONICAL_SOURCE_LABEL = "Canonical Cohort (1,918 organizations)"
 
 PRIORITY_CLARIFICATION_NOTE = (
     "Priority groups (Priority 1/2/3) are intentionally NOT assigned to imported batch predictions. "
     "Baseline priority logic depends on the canonical 1,918-cohort historical paid revenue 75th-percentile "
     "distribution ($13,196) and review rules not universally validated for external CSV imports. "
     "Historical Paid Revenue (when provided) represents past collections, not predicted future CLV."
+)
+
+CANONICAL_PRIORITY_NOTE = (
+    "Canonical cohort scoring executes live inference using gradient_boosting_initial.pkl across all 1,918 "
+    "organizations from customer_churn_features (customer_churn.duckdb). Results are isolated from imported CSV batches "
+    "with source_type='canonical'. Historical Paid Revenue shown in results is past collections metadata only."
 )
 
 ESTIMATE_DISCLAIMER_NOTE = (
@@ -171,6 +182,7 @@ class PredictionService:
                     SELECT batch_id, run_id, executed_at, status
                     FROM prediction_runs
                     WHERE status = 'Completed'
+                      AND COALESCE(source_type, 'imported') = 'imported'
                     ORDER BY executed_at DESC
                     """
                 ).fetchall()
@@ -295,6 +307,8 @@ class PredictionService:
             compat = PredictionCompatibilityResponse(
                 batch_id=batch_id,
                 filename=filename,
+                source_type="imported",
+                source_label=f"Imported Batch ({filename})",
                 total_records=0,
                 eligible_records=0,
                 incompatible_records=0,
@@ -447,6 +461,8 @@ class PredictionService:
         compat = PredictionCompatibilityResponse(
             batch_id=batch_id,
             filename=filename,
+            source_type="imported",
+            source_label=f"Imported Batch ({filename})",
             total_records=total_records,
             eligible_records=eligible_records,
             incompatible_records=incompatible_records,
@@ -477,6 +493,392 @@ class PredictionService:
         store = storage or get_import_storage()
         compat, _, _ = cls._validate_batch_internal(batch_id, store)
         return compat
+
+    @classmethod
+    def _validate_canonical_internal(
+        cls,
+        store: ImportStorage,
+    ) -> Tuple[PredictionCompatibilityResponse, pd.DataFrame, List[Dict[str, Any]]]:
+        """
+        Independently verifies the canonical 1,918-organization cohort in
+        customer_churn_features (customer_churn.duckdb) against gradient_boosting_initial.pkl.
+        """
+        (
+            _model,
+            sha256,
+            required_features,
+            cat_cols,
+            num_cols,
+            ohe_categories,
+            classes,
+            pos_class_idx,
+        ) = cls._inspect_fitted_pipeline()
+
+        if not DUCKDB_PATH.exists():
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Canonical DuckDB source not found at {DUCKDB_PATH}.",
+            )
+
+        db = get_db()
+        c_con = db.get_duckdb_connection()
+        try:
+            feat_df = c_con.execute(
+                "SELECT * FROM customer_churn_features ORDER BY organization_id ASC"
+            ).df()
+        finally:
+            c_con.close()
+
+        # Optional read-only metadata lookup for past collections display only (NEVER passed to model)
+        cohort_meta_df = db.get_cohort()[["organization_id", "historical_paid_revenue"]].copy()
+        rev_by_org = {
+            int(r["organization_id"]): (None if pd.isna(r["historical_paid_revenue"]) else float(r["historical_paid_revenue"]))
+            for _, r in cohort_meta_df.iterrows()
+        }
+
+        with store._lock:
+            con = store.connect()
+            try:
+                run_rows = con.execute(
+                    """
+                    SELECT run_id FROM prediction_runs
+                    WHERE COALESCE(source_type, 'imported') = 'canonical' AND status = 'Completed'
+                    ORDER BY executed_at DESC
+                    """
+                ).fetchall()
+            finally:
+                con.close()
+
+        existing_runs_count = len(run_rows)
+        latest_run_id = run_rows[0][0] if run_rows else None
+
+        total_records = int(len(feat_df))
+        issues: List[CompatibilityIssue] = []
+        missing_features = [f for f in required_features if f not in feat_df.columns]
+        expected_total = int(GROUND_TRUTH["total_customers"])
+
+        if total_records != expected_total:
+            issues.append(
+                CompatibilityIssue(
+                    column="organization_id",
+                    issue_type="missing_value",
+                    message=f"Expected exactly {expected_total} canonical organizations in customer_churn_features, found {total_records}.",
+                )
+            )
+
+        if "organization_id" not in feat_df.columns or feat_df["organization_id"].isna().any():
+            issues.append(
+                CompatibilityIssue(
+                    column="organization_id",
+                    issue_type="missing_value",
+                    message="Canonical cohort contains missing organization_id values.",
+                )
+            )
+        elif int(feat_df["organization_id"].nunique()) != total_records:
+            issues.append(
+                CompatibilityIssue(
+                    column="organization_id",
+                    issue_type="missing_value",
+                    message="Canonical cohort organization_id values are not unique.",
+                )
+            )
+
+        for feat in missing_features:
+            issues.append(
+                CompatibilityIssue(
+                    column=feat,
+                    issue_type="missing_column",
+                    message=f"Required model feature '{feat}' is missing from customer_churn_features.",
+                )
+            )
+
+        incompatible_mask = pd.Series(False, index=feat_df.index)
+        unseen_by_col: Dict[str, Set[str]] = {}
+        null_acq_count = 0
+
+        for feat in required_features:
+            if feat in missing_features:
+                incompatible_mask = pd.Series(True, index=feat_df.index)
+                continue
+
+            col_series = feat_df[feat]
+            if feat in num_cols:
+                num_vals = pd.to_numeric(col_series, errors="coerce")
+                bad_num = num_vals.isna() | ~np.isfinite(num_vals.astype(float))
+                if bad_num.any():
+                    incompatible_mask = incompatible_mask | bad_num
+                    for bad_idx in feat_df.index[bad_num][:25]:
+                        if len(issues) < 100:
+                            org_id = _safe_int(feat_df.loc[bad_idx, "organization_id"]) if "organization_id" in feat_df.columns else None
+                            issues.append(
+                                CompatibilityIssue(
+                                    organization_id=org_id,
+                                    column=feat,
+                                    issue_type="invalid_numeric",
+                                    message=f"Canonical Org #{org_id}: invalid or missing numeric feature '{feat}'.",
+                                )
+                            )
+            elif feat in cat_cols:
+                # acquisition_channel legitimately has 328 SQL NULLs in upstream customer_churn_features;
+                # never fabricate synthetic labels — OneHotEncoder(handle_unknown='ignore') handles nulls deterministically.
+                is_null = col_series.isna() | (col_series.astype(str).str.strip() == "")
+                if feat == "acquisition_channel":
+                    null_acq_count = int(is_null.sum())
+                elif is_null.any():
+                    incompatible_mask = incompatible_mask | is_null
+                    for bad_idx in feat_df.index[is_null][:25]:
+                        if len(issues) < 100:
+                            org_id = _safe_int(feat_df.loc[bad_idx, "organization_id"])
+                            issues.append(
+                                CompatibilityIssue(
+                                    organization_id=org_id,
+                                    column=feat,
+                                    issue_type="null_categorical",
+                                    message=f"Canonical Org #{org_id}: null categorical feature '{feat}'.",
+                                )
+                            )
+
+                known_set = ohe_categories.get(feat, set())
+                non_null_vals = {str(v).strip() for v in col_series[~is_null].unique()}
+                unseen = sorted(v for v in non_null_vals if known_set and v not in known_set)
+                if unseen:
+                    unseen_by_col.setdefault(feat, set()).update(unseen)
+
+        incompatible_records = int(incompatible_mask.sum())
+        eligible_records = max(0, total_records - incompatible_records) if not missing_features else 0
+        is_compatible = (
+            total_records == expected_total
+            and eligible_records == expected_total
+            and incompatible_records == 0
+            and len(missing_features) == 0
+            and len(issues) == 0
+        )
+
+        unseen_groups = [
+            UnseenCategoryGroup(column=col, values=sorted(vals))
+            for col, vals in sorted(unseen_by_col.items())
+        ]
+        if null_acq_count > 0:
+            unseen_groups.append(
+                UnseenCategoryGroup(
+                    column="acquisition_channel",
+                    values=[f"{null_acq_count} NULL records (unfabricated; handled cleanly by OneHotEncoder)"],
+                )
+            )
+
+        if is_compatible:
+            compat_note = (
+                f"Verified all {eligible_records:,} canonical organizations in customer_churn_features across all "
+                f"{len(required_features)} exact {MODEL_ARTIFACT_NAME} inputs (0 missing required inputs; stable organization_ids)."
+            )
+        else:
+            compat_note = (
+                f"Canonical cohort compatibility check failed: {total_records} rows found, "
+                f"{len(missing_features)} missing feature(s), {incompatible_records} incompatible row(s)."
+            )
+
+        compat = PredictionCompatibilityResponse(
+            batch_id=CANONICAL_BATCH_ID,
+            filename=CANONICAL_SOURCE_FILENAME,
+            source_type="canonical",
+            source_label=CANONICAL_SOURCE_LABEL,
+            total_records=total_records,
+            eligible_records=eligible_records,
+            incompatible_records=incompatible_records,
+            is_compatible=is_compatible,
+            model_artifact=MODEL_ARTIFACT_NAME,
+            model_sha256=sha256,
+            model_classes=classes,
+            positive_class=classes[pos_class_idx],
+            required_feature_count=len(required_features),
+            required_features=required_features,
+            missing_features=missing_features,
+            unexpected_columns=[],
+            unseen_categories=unseen_groups,
+            issues=issues,
+            existing_runs_count=existing_runs_count,
+            latest_run_id=latest_run_id,
+            compatibility_note=compat_note,
+            priority_note=CANONICAL_PRIORITY_NOTE,
+        )
+
+        if not is_compatible:
+            return compat, pd.DataFrame(), []
+
+        X_df = feat_df[required_features].copy()
+        for col in required_features:
+            if col in num_cols:
+                X_df[col] = pd.to_numeric(X_df[col], errors="raise").astype(float)
+            else:
+                X_df[col] = X_df[col].where(X_df[col].notna(), np.nan)
+                non_na = X_df[col].notna()
+                X_df.loc[non_na, col] = X_df.loc[non_na, col].astype(str).str.strip()
+
+        meta_rows: List[Dict[str, Any]] = []
+        for _, row in feat_df.iterrows():
+            org_id = int(row["organization_id"])
+            meta_rows.append(
+                {
+                    "organization_id": org_id,
+                    "industry": None if pd.isna(row.get("industry")) else str(row.get("industry")),
+                    "plan_tier": None if pd.isna(row.get("plan_tier")) else str(row.get("plan_tier")),
+                    "country": None if pd.isna(row.get("country")) else str(row.get("country")),
+                    "employee_band": None if pd.isna(row.get("employee_band")) else str(row.get("employee_band")),
+                    "historical_paid_revenue": rev_by_org.get(org_id),
+                    "customer_tenure_days": _safe_int(row.get("customer_tenure_days")),
+                    "subscription_age_days": _safe_int(row.get("subscription_age_days")),
+                }
+            )
+
+        return compat, X_df, meta_rows
+
+    @classmethod
+    def validate_canonical_cohort(
+        cls,
+        storage: Optional[ImportStorage] = None,
+    ) -> PredictionCompatibilityResponse:
+        store = storage or get_import_storage()
+        compat, _, _ = cls._validate_canonical_internal(store)
+        return compat
+
+    @classmethod
+    def _execute_and_persist_run(
+        cls,
+        *,
+        store: ImportStorage,
+        batch_id: str,
+        source_type: str,
+        source_label: str,
+        filename: str,
+        model: Any,
+        sha256: str,
+        pos_class_idx: int,
+        X_df: pd.DataFrame,
+        customer_meta_rows: List[Dict[str, Any]],
+        executed_by: str,
+        notes: Optional[str],
+    ) -> PredictionRunSummary:
+        """Shared prediction execution & atomic DuckDB persistence helper."""
+        probs_matrix = model.predict_proba(X_df)
+        if probs_matrix.shape[0] != len(customer_meta_rows):
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Prediction output length mismatch.",
+            )
+
+        now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
+        run_id = f"PRED-{now_dt.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+
+        result_records: List[Dict[str, Any]] = []
+        high_count = 0
+        med_count = 0
+        low_count = 0
+        prob_sum = 0.0
+
+        for idx, meta in enumerate(customer_meta_rows):
+            prob = float(probs_matrix[idx, pos_class_idx])
+            if not math.isfinite(prob) or prob < 0.0 or prob > 1.0:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=f"Model returned invalid probability {prob} for organization #{meta['organization_id']}.",
+                )
+            risk_cat = classify_risk(prob)
+            if risk_cat == "High Risk":
+                high_count += 1
+            elif risk_cat == "Medium Risk":
+                med_count += 1
+            else:
+                low_count += 1
+            prob_sum += prob
+
+            result_records.append(
+                {
+                    "prediction_id": str(uuid.uuid4()),
+                    "run_id": run_id,
+                    "batch_id": batch_id,
+                    "source_type": source_type,
+                    "organization_id": int(meta["organization_id"]),
+                    "predicted_churn_probability": prob,
+                    "risk_category": risk_cat,
+                    "predicted_at": now_dt,
+                    "industry": meta.get("industry"),
+                    "plan_tier": meta.get("plan_tier"),
+                    "country": meta.get("country"),
+                    "employee_band": meta.get("employee_band"),
+                    "customer_tenure_days": meta.get("customer_tenure_days"),
+                    "subscription_age_days": meta.get("subscription_age_days"),
+                    "historical_paid_revenue": meta.get("historical_paid_revenue"),
+                }
+            )
+
+        total_eligible = len(result_records)
+        avg_prob = prob_sum / total_eligible if total_eligible > 0 else 0.0
+
+        with store._lock:
+            con = store.connect()
+            try:
+                con.begin()
+                try:
+                    con.execute(
+                        """
+                        INSERT INTO prediction_runs (
+                            run_id, batch_id, source_type, model_artifact, model_sha256,
+                            executed_at, executed_by, total_eligible, success_count,
+                            failed_count, high_risk_count, medium_risk_count, low_risk_count,
+                            avg_churn_probability, status, notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        [
+                            run_id,
+                            batch_id,
+                            source_type,
+                            MODEL_ARTIFACT_NAME,
+                            sha256,
+                            now_dt,
+                            executed_by,
+                            total_eligible,
+                            total_eligible,
+                            0,
+                            high_count,
+                            med_count,
+                            low_count,
+                            avg_prob,
+                            "Completed",
+                            notes,
+                        ],
+                    )
+                    cls._insert_prediction_results(con, result_records)
+                    con.commit()
+                except Exception as exc:
+                    con.rollback()
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail=f"Prediction run failed and was rolled back cleanly: {exc}",
+                    )
+            finally:
+                con.close()
+
+        return PredictionRunSummary(
+            run_id=run_id,
+            batch_id=batch_id,
+            source_type=source_type,
+            source_label=source_label,
+            filename=filename,
+            model_artifact=MODEL_ARTIFACT_NAME,
+            model_sha256=sha256,
+            executed_at=now_dt.strftime("%Y-%m-%d %H:%M:%S UTC"),
+            executed_by=executed_by,
+            total_eligible=total_eligible,
+            success_count=total_eligible,
+            failed_count=0,
+            high_risk_count=high_count,
+            medium_risk_count=med_count,
+            low_risk_count=low_count,
+            avg_churn_probability=round(avg_prob, 6),
+            avg_churn_probability_pct=f"{avg_prob * 100:.2f}%",
+            status="Completed",
+            notes=notes,
+        )
 
     @classmethod
     def run_prediction(
@@ -519,7 +921,6 @@ class PredictionService:
                 ),
             )
 
-        # Build DataFrame strictly in exact model.feature_names_in_ column order
         X_df = pd.DataFrame(model_input_rows)[required_features]
         for col in required_features:
             if col in num_cols:
@@ -527,153 +928,113 @@ class PredictionService:
             else:
                 X_df[col] = X_df[col].astype(str)
 
-        probs_matrix = model.predict_proba(X_df)
-        if probs_matrix.shape[0] != len(customer_meta_rows):
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Prediction output length mismatch.",
-            )
-
-        now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
-        run_id = f"PRED-{now_dt.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
-
-        result_records: List[Dict[str, Any]] = []
-        high_count = 0
-        med_count = 0
-        low_count = 0
-        prob_sum = 0.0
-
-        for idx, meta in enumerate(customer_meta_rows):
-            prob = float(probs_matrix[idx, pos_class_idx])
-            if not math.isfinite(prob) or prob < 0.0 or prob > 1.0:
-                raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail=f"Model returned invalid probability {prob} for organization #{meta['organization_id']}.",
-                )
-            risk_cat = classify_risk(prob)
-            if risk_cat == "High Risk":
-                high_count += 1
-            elif risk_cat == "Medium Risk":
-                med_count += 1
-            else:
-                low_count += 1
-            prob_sum += prob
-
-            result_records.append(
-                {
-                    "prediction_id": str(uuid.uuid4()),
-                    "run_id": run_id,
-                    "batch_id": req.batch_id,
-                    "organization_id": int(meta["organization_id"]),
-                    "predicted_churn_probability": prob,
-                    "risk_category": risk_cat,
-                    "predicted_at": now_dt,
-                    "industry": meta.get("industry"),
-                    "plan_tier": meta.get("plan_tier"),
-                    "country": meta.get("country"),
-                    "employee_band": meta.get("employee_band"),
-                    "customer_tenure_days": meta.get("customer_tenure_days"),
-                    "subscription_age_days": meta.get("subscription_age_days"),
-                    "historical_paid_revenue": meta.get("historical_paid_revenue"),
-                }
-            )
-
-        total_eligible = len(result_records)
-        avg_prob = prob_sum / total_eligible if total_eligible > 0 else 0.0
-
-        with store._lock:
-            con = store.connect()
-            try:
-                con.begin()
-                try:
-                    con.execute(
-                        """
-                        INSERT INTO prediction_runs (
-                            run_id, batch_id, model_artifact, model_sha256,
-                            executed_at, executed_by, total_eligible, success_count,
-                            failed_count, high_risk_count, medium_risk_count, low_risk_count,
-                            avg_churn_probability, status, notes
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        [
-                            run_id,
-                            req.batch_id,
-                            MODEL_ARTIFACT_NAME,
-                            sha256,
-                            now_dt,
-                            executed_by,
-                            total_eligible,
-                            total_eligible,
-                            0,
-                            high_count,
-                            med_count,
-                            low_count,
-                            avg_prob,
-                            "Completed",
-                            req.notes,
-                        ],
-                    )
-                    cls._insert_prediction_results(con, result_records)
-                    con.commit()
-                except Exception as exc:
-                    con.rollback()
-                    raise HTTPException(
-                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                        detail=f"Prediction run failed and was rolled back cleanly: {exc}",
-                    )
-            finally:
-                con.close()
-
-        return PredictionRunSummary(
-            run_id=run_id,
+        return cls._execute_and_persist_run(
+            store=store,
             batch_id=req.batch_id,
+            source_type="imported",
+            source_label=f"Imported Batch ({compat.filename})",
             filename=compat.filename,
-            model_artifact=MODEL_ARTIFACT_NAME,
-            model_sha256=sha256,
-            executed_at=now_dt.strftime("%Y-%m-%d %H:%M:%S UTC"),
+            model=model,
+            sha256=sha256,
+            pos_class_idx=pos_class_idx,
+            X_df=X_df,
+            customer_meta_rows=customer_meta_rows,
             executed_by=executed_by,
-            total_eligible=total_eligible,
-            success_count=total_eligible,
-            failed_count=0,
-            high_risk_count=high_count,
-            medium_risk_count=med_count,
-            low_risk_count=low_count,
-            avg_churn_probability=round(avg_prob, 6),
-            avg_churn_probability_pct=f"{avg_prob * 100:.2f}%",
-            status="Completed",
+            notes=req.notes,
+        )
+
+    @classmethod
+    def run_canonical_prediction(
+        cls,
+        req: CanonicalRunRequest,
+        executed_by: str,
+        storage: Optional[ImportStorage] = None,
+    ) -> PredictionRunSummary:
+        store = storage or get_import_storage()
+        (
+            model,
+            sha256,
+            _required_features,
+            _cat_cols,
+            _num_cols,
+            _ohe_cats,
+            _classes,
+            pos_class_idx,
+        ) = cls._inspect_fitted_pipeline()
+
+        compat, X_df, customer_meta_rows = cls._validate_canonical_internal(store)
+
+        if not compat.is_compatible:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "message": compat.compatibility_note,
+                    "missing_features": compat.missing_features,
+                    "incompatible_records": compat.incompatible_records,
+                    "issues": [i.model_dump() for i in compat.issues[:20]],
+                },
+            )
+
+        if compat.existing_runs_count > 0 and not req.allow_rerun:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Canonical 1,918-cohort already has a completed prediction run ({compat.latest_run_id}). "
+                    "Confirm allow_rerun=true to create a new historical run without modifying prior results."
+                ),
+            )
+
+        return cls._execute_and_persist_run(
+            store=store,
+            batch_id=CANONICAL_BATCH_ID,
+            source_type="canonical",
+            source_label=CANONICAL_SOURCE_LABEL,
+            filename=CANONICAL_SOURCE_FILENAME,
+            model=model,
+            sha256=sha256,
+            pos_class_idx=pos_class_idx,
+            X_df=X_df,
+            customer_meta_rows=customer_meta_rows,
+            executed_by=executed_by,
             notes=req.notes,
         )
 
     @staticmethod
     def _insert_prediction_results(con, records: List[Dict[str, Any]]) -> None:
-        """Inserts per-customer prediction rows inside an active DuckDB transaction."""
-        for r in records:
-            con.execute(
-                """
-                INSERT INTO prediction_results (
-                    prediction_id, run_id, batch_id, organization_id,
-                    predicted_churn_probability, risk_category, predicted_at,
-                    industry, plan_tier, country, employee_band,
-                    customer_tenure_days, subscription_age_days, historical_paid_revenue
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                [
-                    r["prediction_id"],
-                    r["run_id"],
-                    r["batch_id"],
-                    r["organization_id"],
-                    r["predicted_churn_probability"],
-                    r["risk_category"],
-                    r["predicted_at"],
-                    r["industry"],
-                    r["plan_tier"],
-                    r["country"],
-                    r["employee_band"],
-                    r["customer_tenure_days"],
-                    r["subscription_age_days"],
-                    r["historical_paid_revenue"],
-                ],
+        """Inserts per-customer prediction rows in bulk inside an active DuckDB transaction."""
+        if not records:
+            return
+        rows = [
+            (
+                r["prediction_id"],
+                r["run_id"],
+                r["batch_id"],
+                r.get("source_type", "imported"),
+                r["organization_id"],
+                r["predicted_churn_probability"],
+                r["risk_category"],
+                r["predicted_at"],
+                r["industry"],
+                r["plan_tier"],
+                r["country"],
+                r["employee_band"],
+                r["customer_tenure_days"],
+                r["subscription_age_days"],
+                r["historical_paid_revenue"],
             )
+            for r in records
+        ]
+        con.executemany(
+            """
+            INSERT INTO prediction_results (
+                prediction_id, run_id, batch_id, source_type, organization_id,
+                predicted_churn_probability, risk_category, predicted_at,
+                industry, plan_tier, country, employee_band,
+                customer_tenure_days, subscription_age_days, historical_paid_revenue
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
 
     @classmethod
     def list_runs(cls, storage: Optional[ImportStorage] = None) -> PredictionHistoryResponse:
@@ -686,7 +1047,8 @@ class PredictionService:
                     SELECT r.run_id, r.batch_id, b.filename, r.model_artifact, r.model_sha256,
                            r.executed_at, r.executed_by, r.total_eligible, r.success_count,
                            r.failed_count, r.high_risk_count, r.medium_risk_count, r.low_risk_count,
-                           r.avg_churn_probability, r.status, r.notes
+                           r.avg_churn_probability, r.status, r.notes,
+                           COALESCE(r.source_type, 'imported') AS source_type
                     FROM prediction_runs r
                     LEFT JOIN import_batches b ON r.batch_id = b.batch_id
                     ORDER BY r.executed_at DESC
@@ -697,13 +1059,13 @@ class PredictionService:
 
         runs = [cls._row_to_run_summary(r) for r in rows]
 
-        # Build prediction summary grouped by batch (using latest run per batch for counts)
         by_batch: Dict[str, Dict[str, Any]] = {}
         for r in runs:
             if r.batch_id not in by_batch:
                 by_batch[r.batch_id] = {
                     "batch_id": r.batch_id,
-                    "filename": r.filename or r.batch_id,
+                    "source_type": r.source_type,
+                    "filename": r.source_label or r.filename or r.batch_id,
                     "runs_count": 1,
                     "latest_run_id": r.run_id,
                     "total_predicted": r.success_count,
@@ -737,7 +1099,8 @@ class PredictionService:
                     SELECT r.run_id, r.batch_id, b.filename, r.model_artifact, r.model_sha256,
                            r.executed_at, r.executed_by, r.total_eligible, r.success_count,
                            r.failed_count, r.high_risk_count, r.medium_risk_count, r.low_risk_count,
-                           r.avg_churn_probability, r.status, r.notes
+                           r.avg_churn_probability, r.status, r.notes,
+                           COALESCE(r.source_type, 'imported') AS source_type
                     FROM prediction_runs r
                     LEFT JOIN import_batches b ON r.batch_id = b.batch_id
                     WHERE r.run_id = ?
@@ -813,7 +1176,7 @@ class PredictionService:
             kpis=kpis,
             risk_distribution=risk_distribution,
             probability_distribution=prob_hist,
-            priority_note=PRIORITY_CLARIFICATION_NOTE,
+            priority_note=CANONICAL_PRIORITY_NOTE if run.source_type == "canonical" else PRIORITY_CLARIFICATION_NOTE,
             estimate_disclaimer=ESTIMATE_DISCLAIMER_NOTE,
         )
 
@@ -834,7 +1197,7 @@ class PredictionService:
             con = store.connect()
             try:
                 run_row = con.execute(
-                    "SELECT batch_id FROM prediction_runs WHERE run_id = ?",
+                    "SELECT r.batch_id, COALESCE(r.source_type, 'imported'), b.filename FROM prediction_runs r LEFT JOIN import_batches b ON r.batch_id = b.batch_id WHERE r.run_id = ?",
                     [run_id],
                 ).fetchone()
                 if not run_row:
@@ -842,12 +1205,14 @@ class PredictionService:
                         status_code=status.HTTP_404_NOT_FOUND,
                         detail=f"Prediction run '{run_id}' not found.",
                     )
-                batch_id = run_row[0]
+                batch_id = str(run_row[0])
+                source_type = "canonical" if str(run_row[1]) == "canonical" else "imported"
+                source_label = CANONICAL_SOURCE_LABEL if source_type == "canonical" else f"Imported Batch ({run_row[2] or batch_id})"
 
                 df = con.execute(
                     """
-                    SELECT prediction_id, run_id, batch_id, organization_id,
-                           industry, plan_tier, country, employee_band,
+                    SELECT prediction_id, run_id, batch_id, COALESCE(source_type, 'imported') AS source_type,
+                           organization_id, industry, plan_tier, country, employee_band,
                            customer_tenure_days, subscription_age_days, historical_paid_revenue,
                            predicted_churn_probability, risk_category, predicted_at
                     FROM prediction_results
@@ -892,6 +1257,8 @@ class PredictionService:
             return PredictionResultsResponse(
                 run_id=run_id,
                 batch_id=batch_id,
+                source_type=source_type,
+                source_label=source_label,
                 kpis=kpis,
                 items=[],
                 total=0,
@@ -944,6 +1311,7 @@ class PredictionService:
                     prediction_id=str(row["prediction_id"]),
                     run_id=str(row["run_id"]),
                     batch_id=str(row["batch_id"]),
+                    source_type="canonical" if str(row.get("source_type", source_type)) == "canonical" else "imported",
                     organization_id=int(row["organization_id"]),
                     industry=None if pd.isna(row["industry"]) else str(row["industry"]).title(),
                     plan_tier=None if pd.isna(row["plan_tier"]) else str(row["plan_tier"]).title(),
@@ -963,6 +1331,8 @@ class PredictionService:
         return PredictionResultsResponse(
             run_id=run_id,
             batch_id=batch_id,
+            source_type=source_type,
+            source_label=source_label,
             kpis=kpis,
             items=items,
             total=total,
@@ -1002,8 +1372,8 @@ class PredictionService:
 
                 rows = con.execute(
                     """
-                    SELECT run_id, batch_id, organization_id,
-                           predicted_churn_probability, risk_category, predicted_at,
+                    SELECT run_id, batch_id, COALESCE(source_type, 'imported') AS source_type,
+                           organization_id, predicted_churn_probability, risk_category, predicted_at,
                            industry, plan_tier, country, employee_band,
                            customer_tenure_days, subscription_age_days, historical_paid_revenue
                     FROM prediction_results
@@ -1020,6 +1390,7 @@ class PredictionService:
         writer.writerow([
             "prediction_run_id",
             "import_batch_id",
+            "source_type",
             "organization_id",
             "predicted_churn_probability",
             "predicted_churn_probability_pct",
@@ -1036,13 +1407,14 @@ class PredictionService:
 
         for r in rows:
             (
-                r_id, b_id, org_id, prob, risk_cat, pred_at,
+                r_id, b_id, src_t, org_id, prob, risk_cat, pred_at,
                 ind, plan, ctry, emp, tenure_d, sub_age_d, hist_rev
             ) = r
             prob_f = float(prob)
             writer.writerow([
                 sanitize_csv_cell(r_id),
                 sanitize_csv_cell(b_id),
+                sanitize_csv_cell(src_t),
                 int(org_id),
                 repr(prob_f),  # Preserves full IEEE-754 float64 precision stored in DuckDB
                 f"{prob_f * 100:.2f}%",
@@ -1062,10 +1434,15 @@ class PredictionService:
     @staticmethod
     def _row_to_run_summary(row: Tuple[Any, ...]) -> PredictionRunSummary:
         avg_p = float(row[13]) if row[13] is not None else 0.0
+        source_type = "canonical" if (len(row) > 16 and str(row[16]) == "canonical") else "imported"
+        filename = CANONICAL_SOURCE_FILENAME if source_type == "canonical" else row[2]
+        source_label = CANONICAL_SOURCE_LABEL if source_type == "canonical" else f"Imported Batch ({row[2] or row[1]})"
         return PredictionRunSummary(
             run_id=str(row[0]),
             batch_id=str(row[1]),
-            filename=row[2],
+            source_type=source_type,
+            source_label=source_label,
+            filename=filename,
             model_artifact=str(row[3]),
             model_sha256=str(row[4]),
             executed_at=pd.Timestamp(row[5]).strftime("%Y-%m-%d %H:%M:%S UTC"),

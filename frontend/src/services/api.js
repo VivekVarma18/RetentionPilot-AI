@@ -139,12 +139,18 @@ export const api = {
     window.URL.revokeObjectURL(url);
   },
 
-  // ── Churn Prediction Center (Phase 4) ─────────────────────────────────────
+  // ── Churn Prediction Center (Phase 4 & Phase 10B) ─────────────────────────
   getPredictionBatches: () => fetchJson('/api/predictions/batches'),
   validatePredictionBatch: (batchId) => fetchJson(`/api/predictions/validate/${batchId}`, {}, 'POST'),
   runPrediction: (batchId, allowRerun = false, notes = null) =>
     fetchJson('/api/predictions/run', {}, 'POST', {
       batch_id: batchId,
+      allow_rerun: allowRerun,
+      notes,
+    }),
+  validateCanonicalCohort: () => fetchJson('/api/predictions/canonical/validate', {}, 'POST'),
+  runCanonicalPrediction: (allowRerun = false, notes = null) =>
+    fetchJson('/api/predictions/canonical/run', {}, 'POST', {
       allow_rerun: allowRerun,
       notes,
     }),

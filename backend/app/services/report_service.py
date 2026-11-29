@@ -98,6 +98,7 @@ class ReportService:
                 """
                 SELECT run_id, batch_id, executed_at, success_count
                 FROM prediction_runs
+                WHERE COALESCE(source_type, 'imported') = 'imported'
                 ORDER BY executed_at DESC
                 """
             ).fetchall()
@@ -515,11 +516,11 @@ class ReportService:
                 is_empty=rk.kpis.total_customers == 0,
             )
 
-        # Imported prediction runs (strictly separated from baseline)
+        # Imported prediction runs (strictly separated from baseline and canonical prediction runs)
         storage = get_import_storage()
         con = storage.connect()
         try:
-            clauses = ["1=1"]
+            clauses = ["COALESCE(pr.source_type, 'imported') = 'imported'"]
             params: List[Any] = []
             if r_id:
                 clauses.append("pr.run_id = ?")

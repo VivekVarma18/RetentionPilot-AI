@@ -11,10 +11,11 @@ import io
 import json
 import math
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+import duckdb
 import pandas as pd
 from fastapi import HTTPException, status
 
@@ -186,6 +187,9 @@ class ImportService:
     ) -> ImportValidationResponse:
         store = storage or get_import_storage()
         clean_name = _sanitize_filename(filename)
+
+        # Opportunistically clean up expired staged validation records
+        store.cleanup_expired_staged_validations(record_audit=True)
 
         # 1. File extension check
         if not clean_name.lower().endswith(".csv"):
@@ -765,6 +769,9 @@ class ImportService:
     ) -> ImportBatchSummary:
         store = storage or get_import_storage()
 
+        ttl_hours = store.get_configured_staged_ttl_hours()
+        cutoff_dt = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=ttl_hours)
+
         with store._lock:
             con = store.connect()
             try:
@@ -772,7 +779,8 @@ class ImportService:
                     """
                     SELECT validation_id, filename, file_hash, file_size_bytes,
                            total_rows, valid_rows, invalid_rows, duplicate_rows,
-                           warning_count, model_ready, summary_json, validated_rows_json, consumed
+                           warning_count, model_ready, summary_json, validated_rows_json,
+                           consumed, created_at
                     FROM staged_validations
                     WHERE validation_id = ?
                     """,
@@ -788,13 +796,21 @@ class ImportService:
                 (
                     val_id, filename, file_hash, file_size_bytes,
                     total_rows, valid_rows, invalid_rows, duplicate_rows,
-                    warning_count, model_ready, summary_json, rows_json, consumed
+                    warning_count, model_ready, summary_json, rows_json,
+                    consumed, created_at_dt
                 ) = staged
 
                 if consumed:
                     raise HTTPException(
                         status_code=status.HTTP_409_CONFLICT,
                         detail=f"Validation '{val_id}' was already confirmed. Re-confirming is blocked to prevent duplicate imports.",
+                    )
+
+                if created_at_dt is not None and pd.Timestamp(created_at_dt).to_pydatetime().replace(tzinfo=None) < cutoff_dt:
+                    con.execute("DELETE FROM staged_validations WHERE validation_id = ?", [val_id])
+                    raise HTTPException(
+                        status_code=status.HTTP_410_GONE,
+                        detail=f"Validation session '{val_id}' expired after {ttl_hours:g}h TTL. Please re-upload and validate your CSV.",
                     )
 
                 dup_batch = con.execute(
@@ -898,6 +914,12 @@ class ImportService:
                         [val_id],
                     )
                     con.commit()
+                except duckdb.ConstraintException as exc:
+                    con.rollback()
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"Database uniqueness constraint prevented duplicate organization_id import: {exc}",
+                    )
                 except Exception as exc:
                     con.rollback()
                     raise HTTPException(

@@ -170,6 +170,7 @@ class ActionService:
                                    ROW_NUMBER() OVER (PARTITION BY batch_id ORDER BY executed_at DESC) AS rn
                             FROM prediction_runs
                             WHERE status = 'Completed'
+                              AND COALESCE(source_type, 'imported') = 'imported'
                         ) latest ON pr.run_id = latest.run_id AND latest.rn = 1
                         """
                     ).fetchall()

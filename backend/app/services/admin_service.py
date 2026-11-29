@@ -46,6 +46,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "min_password_length": 8,
     "require_strong_password": True,
     "max_import_file_mb": 10,
+    "staged_validation_ttl_hours": 24,
     "overdue_banner_enabled": True,
 }
 
@@ -59,6 +60,7 @@ SETTING_CATEGORIES = {
     "min_password_length": "security",
     "require_strong_password": "security",
     "max_import_file_mb": "data",
+    "staged_validation_ttl_hours": "data",
     "overdue_banner_enabled": "notifications",
 }
 
@@ -161,6 +163,16 @@ class AdminService:
             return max(1, min(10, mb)) * 1024 * 1024
         except Exception:
             return 10 * 1024 * 1024
+
+    @classmethod
+    def get_staged_validation_ttl_hours(cls) -> float:
+        from app.config import get_staged_validation_ttl_hours
+
+        try:
+            cfg_hours = float(cls.get_settings_dict().get("staged_validation_ttl_hours", 24))
+        except Exception:
+            cfg_hours = 24.0
+        return get_staged_validation_ttl_hours(cfg_hours)
 
     @classmethod
     def _validate_password_policy(cls, password: str) -> None:
@@ -732,6 +744,8 @@ class AdminService:
             cls._ensure_settings_seeded(con)
             old_cfg = cls.get_settings_dict()
             new_cfg = payload.model_dump()
+            if new_cfg.get("staged_validation_ttl_hours") is None:
+                new_cfg["staged_validation_ttl_hours"] = int(old_cfg.get("staged_validation_ttl_hours", 24))
             now = datetime.now(timezone.utc)
             changed_keys = [k for k in DEFAULT_SETTINGS if old_cfg.get(k) != new_cfg.get(k)]
 

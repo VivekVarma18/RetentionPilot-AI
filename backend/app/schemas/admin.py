@@ -87,6 +87,7 @@ class AppSettingsPayload(BaseModel):
     min_password_length: int = Field(..., ge=8, le=64)
     require_strong_password: bool
     max_import_file_mb: int = Field(..., ge=1, le=10)
+    staged_validation_ttl_hours: Optional[int] = Field(None, ge=1, le=720)
     overdue_banner_enabled: bool
 
 

@@ -1,6 +1,8 @@
-"""Pydantic schemas for RetentionPilot AI Phase 4: Churn Prediction Center."""
+"""Pydantic schemas for RetentionPilot AI Phase 4 & Phase 10B: Churn Prediction Center."""
 from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
+
+PredictionSourceType = Literal["imported", "canonical"]
 
 
 class PredictionBatchItem(BaseModel):
@@ -40,6 +42,8 @@ class UnseenCategoryGroup(BaseModel):
 class PredictionCompatibilityResponse(BaseModel):
     batch_id: str
     filename: str
+    source_type: PredictionSourceType = "imported"
+    source_label: Optional[str] = None
     total_records: int
     eligible_records: int
     incompatible_records: int
@@ -69,9 +73,16 @@ class PredictionRunRequest(BaseModel):
     notes: Optional[str] = Field(None, max_length=500)
 
 
+class CanonicalRunRequest(BaseModel):
+    allow_rerun: bool = False
+    notes: Optional[str] = Field(None, max_length=500)
+
+
 class PredictionRunSummary(BaseModel):
     run_id: str
     batch_id: str
+    source_type: PredictionSourceType = "imported"
+    source_label: Optional[str] = None
     filename: Optional[str] = None
     model_artifact: str
     model_sha256: str
@@ -91,6 +102,7 @@ class PredictionRunSummary(BaseModel):
 
 class BatchPredictionSummary(BaseModel):
     batch_id: str
+    source_type: PredictionSourceType = "imported"
     filename: str
     runs_count: int
     latest_run_id: str
@@ -146,6 +158,7 @@ class PredictionResultRow(BaseModel):
     prediction_id: str
     run_id: str
     batch_id: str
+    source_type: PredictionSourceType = "imported"
     organization_id: int
     industry: Optional[str] = None
     plan_tier: Optional[str] = None
@@ -164,6 +177,8 @@ class PredictionResultRow(BaseModel):
 class PredictionResultsResponse(BaseModel):
     run_id: str
     batch_id: str
+    source_type: PredictionSourceType = "imported"
+    source_label: Optional[str] = None
     kpis: PredictionRunKPIs
     items: List[PredictionResultRow]
     total: int
