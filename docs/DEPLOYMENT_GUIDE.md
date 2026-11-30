@@ -93,3 +93,37 @@ app.example.com {
     }
 }
 ```
+
+---
+
+## 4. Free Render Portfolio Deployment (Two Free Services)
+
+RetentionPilot AI can be hosted cleanly on Render's **completely free** tiers without paid Render disks, paid databases, or paid add-ons:
+
+1. **Backend — Render Free Web Service (Python 3):**
+   - **Repository:** Connected GitHub repo (`master` branch), **Root Directory:** `.` (repo root)
+   - **Build Command:** `pip install -r backend/requirements.txt`
+   - **Start Command:** `python backend/run_prod.py` *(binds `0.0.0.0:$PORT`, `workers=1`, `APP_ENV=production`)*
+   - **Health Check Path:** `/api/health`
+   - **Environment Variables:**
+     - `PYTHON_VERSION=3.13.2`
+     - `APP_ENV=production`
+     - `HOST=0.0.0.0`
+     - `UVICORN_WORKERS=1`, `WEB_CONCURRENCY=1`
+     - `IMPORT_DB_PATH=backend/data/imports.duckdb` *(or `/tmp/imports.duckdb`; supports `/var/data/imports.duckdb` when a writable volume directory is mounted)*
+     - `RETENTIONPILOT_SECRET_KEY=<random >=32-char URL-safe secret>`
+     - `BOOTSTRAP_ADMIN_PASSWORD=<strong >=12-char non-demo initial admin password>`
+     - `CORS_ALLOW_ORIGINS=https://<your-frontend-static-site>.onrender.com`
+     - `ENABLE_API_DOCS=false`
+     - `TRUST_PROXY_HEADERS=true`
+     - `FORWARDED_ALLOW_IPS=127.0.0.1,::1,10.0.0.0/8,100.64.0.0/10,172.16.0.0/12`
+
+2. **Frontend — Render Free Static Site:**
+   - **Root Directory:** `frontend`
+   - **Build Command:** `npm ci && npm run build`
+   - **Publish Directory:** `dist`
+   - **Environment Variable (Build-Time):** `VITE_API_BASE_URL=https://<your-backend-service>.onrender.com`
+   - **Rewrite Rule:** `/*` → `/index.html` (`Rewrite`)
+
+> **Important Free-Tier Ephemeral Storage Limitation:**
+> On Render's Free Web Service plan, local filesystem storage is **ephemeral** (no Persistent Disk is attached). Operational DuckDB records (`backend/data/imports.duckdb` / `/tmp/imports.duckdb`: newly created users, settings updates, uploaded CSV batches, prediction runs/results, retention tasks, and audit logs) reset whenever Render spins down, restarts, or redeploys the free instance (re-bootstrapping initial admin access from `BOOTSTRAP_ADMIN_PASSWORD`). Meanwhile, the bundled canonical analytical database (`customer_churn_clv/customer_churn.duckdb`), `1,918`-row dataset (`customer_prioritization.csv`), trained ML model (`gradient_boosting_initial.pkl`), CLV model artifacts, and SHAP assets remain read-only and intact inside every deployment. Also expect ~30–60s cold-start delay after free-tier inactivity spin-down.

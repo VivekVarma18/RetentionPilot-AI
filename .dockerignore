@@ -3,8 +3,11 @@ __pycache__/
 .pytest_cache/
 .git/
 .env
+.env.*
+!.env.example
 .venv/
 customer_churn_clv/.venv/
+customer_churn_clv/duckdb.exe
 frontend/node_modules/
 frontend/dist/
 backend/data/*.duckdb*
@@ -13,3 +16,4 @@ page4_review_screenshots/
 pahse docs/
 *.pbix
 *.docx
+*.log

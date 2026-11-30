@@ -28,7 +28,12 @@ def main() -> None:
 
     host = os.environ.get("HOST", "0.0.0.0").strip() or "0.0.0.0"
     port = int(os.environ.get("PORT", "8000").strip() or "8000")
-    proxy_headers = os.environ.get("TRUST_PROXY_HEADERS", "true").strip().lower() in ("1", "true", "yes")
+    proxy_headers = os.environ.get("TRUST_PROXY_HEADERS", "false").strip().lower() in ("1", "true", "yes")
+    forwarded_allow = (
+        os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1").strip() or "127.0.0.1"
+        if proxy_headers
+        else "127.0.0.1"
+    )
 
     uvicorn.run(
         "app.main:app",
@@ -37,7 +42,7 @@ def main() -> None:
         reload=False,
         workers=1,
         proxy_headers=proxy_headers,
-        forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1"),
+        forwarded_allow_ips=forwarded_allow,
     )
 
 

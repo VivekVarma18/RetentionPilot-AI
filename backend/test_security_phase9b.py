@@ -232,6 +232,35 @@ def test_aud09_untrusted_proxy_ignores_spoofed_xff(monkeypatch):
     assert extract_client_ip(_FakeReq()) == "198.51.100.5"
 
 
+def test_render_trusted_proxy_cidr_and_var_data_db_path(monkeypatch):
+    # Trusted Render proxy CIDR honors rightmost non-proxy client hop; untrusted direct peer stays blocked
+    monkeypatch.setenv("TRUST_PROXY_HEADERS", "true")
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "127.0.0.1,::1,10.0.0.0/8,100.64.0.0/10,172.16.0.0/12")
+
+    class _RenderProxyPeer:
+        host = "10.220.4.15"
+
+    class _RenderReq:
+        client = _RenderProxyPeer()
+        headers = {"x-forwarded-for": "198.51.100.99, 203.0.113.45, 10.220.4.15"}
+
+    assert extract_client_ip(_RenderReq()) == "203.0.113.45"
+
+    class _UntrustedPeer:
+        host = "198.51.100.77"
+
+    class _SpoofedReq:
+        client = _UntrustedPeer()
+        headers = {"x-forwarded-for": "10.0.0.5"}
+
+    assert extract_client_ip(_SpoofedReq()) == "198.51.100.77"
+
+    # IMPORT_DB_PATH resolves cleanly for /var/data/imports.duckdb
+    monkeypatch.setenv("IMPORT_DB_PATH", "/var/data/imports.duckdb")
+    resolved = get_import_db_path()
+    assert resolved.as_posix().endswith("/var/data/imports.duckdb")
+
+
 def test_phase9b_model_and_canonical_dataset_preserved():
     assert hashlib.sha256(MODEL_PATH.read_bytes()).hexdigest() == EXPECTED_CHURN_MODEL_SHA256
     with open(CSV_PRIORITIZATION, "r", encoding="utf-8") as fh:
