@@ -158,7 +158,7 @@ export const api = {
   getPredictionRunDetail: (runId) => fetchJson(`/api/predictions/${runId}`),
   getPredictionRunResults: (runId, params = {}) => fetchJson(`/api/predictions/${runId}/results`, params),
   exportPredictionRunCsv: async (runId) => {
-    const res = await fetch(`${API_BASE_URL}/api/predictions/${runId}/export`, {
+    const res = await fetch(buildApiUrl(`/api/predictions/${runId}/export`).toString(), {
       method: 'GET',
       headers: buildHeaders(),
     });
@@ -239,7 +239,7 @@ export const api = {
   getReport: (reportType, params = {}) => fetchJson(`/api/reports/${reportType}`, params),
   fetchReportExportBlob: async (format, payload) => {
     const endpoint = format === 'pdf' ? '/api/reports/export/pdf' : '/api/reports/export/csv';
-    const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+    const res = await fetch(buildApiUrl(endpoint).toString(), {
       method: 'POST',
       headers: buildHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
